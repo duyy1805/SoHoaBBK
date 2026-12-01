@@ -31,7 +31,11 @@ const {
 } = require('../services/doiTraDefectReceipt');
 
 const router = express.Router();
-const VIEW_PERMISSIONS = ['THUC_HIEN_KIEM', 'XEM_PHIEU_KIEM', 'XAC_NHAN_KHO_SXBT', 'GHI_THE_KHO'];
+const RETURN_QUANTITY_PERMISSION = 'NHAP_SO_MET_DOI_PHOI_LOI';
+const VIEW_PERMISSIONS = [
+    'THUC_HIEN_KIEM', 'XEM_PHIEU_KIEM', 'XAC_NHAN_KHO_SXBT', 'GHI_THE_KHO',
+    RETURN_QUANTITY_PERMISSION
+];
 const MAX_PLAN_SEARCH_ROWS = 200;
 
 const userIdOf = (req) => Number(req.user?.userId || req.user?.id || 0);
@@ -39,6 +43,7 @@ const isAdmin = (user = {}) =>
     (user.permissions || []).includes('QUAN_TRI_DM')
     || (user.roles || []).some((role) => String(role || '').toUpperCase().includes('ADMIN'));
 const hasPermission = (user, code) => (user?.permissions || []).includes(code);
+const canEnterReturnQuantities = (user) => isAdmin(user) || hasPermission(user, RETURN_QUANTITY_PERMISSION);
 const isDateOnly = (value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value || ''));
 const trimOrNull = (value) => String(value ?? '').trim() || null;
 const positiveId = (value) => {
@@ -102,7 +107,7 @@ const canRunWorkflowAction = async (executor, user, phieu, actionCode) => {
         return hasPermission(user, 'XAC_NHAN_LOI')
             && canLeadDepartment(executor, user, phieu.BoPhanKcsId);
     }
-    if (actionCode === 'B7_CONFIRM') return isB7Actor(executor, user);
+    if (actionCode === 'B7_CONFIRM') return canEnterReturnQuantities(user);
     if (actionCode === 'KHO_CONFIRM') return hasPermission(user, 'XAC_NHAN_KHO_SXBT');
     return false;
 };
@@ -1814,10 +1819,10 @@ const saveReturnQuantities = async (req, res) => {
         await transaction.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
         started = true;
 
-        if (!await isB7Actor(transaction, req.user)) {
+        if (!canEnterReturnQuantities(req.user)) {
             await transaction.rollback();
             started = false;
-            return res.status(403).json({ message: 'Chỉ nhân viên B7 hoặc Admin được nhập số lượng đổi trả' });
+            return res.status(403).json({ message: 'Bạn chưa được cấp quyền nhập số mét đổi phôi lỗi' });
         }
 
         const result = await new sql.Request(transaction)
@@ -2613,7 +2618,7 @@ router.get('/:id', authorizeDoiTraAccess, async (req, res) => {
                 Number(phieu.NguoiLapId) === userId
                 && hasPermission(req.user, 'THUC_HIEN_KIEM')
             ));
-        const b7Actor = await isB7Actor(pool, req.user);
+        const returnQuantityEditor = canEnterReturnQuantities(req.user);
         const issueLinks = result.recordsets[9] || [];
         const receiptLinks = result.recordsets[10] || [];
         const workflowVersion = Number(result.recordsets[5]?.[0]?.VersionNo || 0);
@@ -2692,9 +2697,9 @@ router.get('/:id', authorizeDoiTraAccess, async (req, res) => {
                 canCancel: phieu.TrangThai === 'TAO_MOI' && canEditPhoi,
                 canEditPhoi,
                 canEditReceiptBtpType,
-                canEditDinhMuc: canWorkB7 && b7Actor,
-                canSaveDinhMuc: canWorkB7 && b7Actor,
-                canConfirmDinhMuc: canWorkB7 && b7Actor,
+                canEditDinhMuc: canWorkB7 && returnQuantityEditor,
+                canSaveDinhMuc: canWorkB7 && returnQuantityEditor,
+                canConfirmDinhMuc: canWorkB7 && returnQuantityEditor,
                 canConfirmWarehouse,
                 canRecordStockCard
             }

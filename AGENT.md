@@ -72,6 +72,7 @@ Hệ thống dựa trên JWT chứa `roles` và `permissions`. Các permission q
 - `KET_LUAN`: người có quyền kết luận/hoàn tất biên bản hoặc một số bước quản lý chất lượng.
 - `QUAN_TRI_DM`: quản trị danh mục.
 - `QUAN_LY_CHI_TIET_PHOI`: xem và quản lý chi tiết phôi theo itemcode; được gán mặc định cho role chuyên biệt cùng mã, không phụ thuộc `QUAN_TRI_DM`.
+- `NHAP_SO_MET_DOI_PHOI_LOI`: nhập, xác nhận số lượng đổi trả phôi lỗi và tạo lệnh xuất vật tư; có thể gán cho tài khoản đơn vị phân xưởng.
 - `XAC_NHAN_NGUOI_XU_LY`: phân công/xác nhận người xử lý biên bản.
 
 Khi sửa UI thao tác, phải kiểm tra điều kiện permission hiện có trong cả Web và Mobile để tránh mở sai nút nghiệp vụ.

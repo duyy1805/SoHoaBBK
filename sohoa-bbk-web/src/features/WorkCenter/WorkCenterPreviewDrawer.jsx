@@ -49,8 +49,20 @@ const parseImageUrls = (value) => {
     }
 };
 
+const isDoiTraRecord = (record) => record?.recordSource === "DOI_TRA_PHOI_LOI";
+
+const getDoiTraDefects = (detail) => (detail?.phoiItems || []).flatMap((phoi) =>
+    (phoi.defects || []).map((defect) => ({
+        ...defect,
+        TenLoi: defect.TenLoi || defect.TenLoiTuNhap || defect.MoTa,
+        SoLuong: defect.SoLuong ?? defect.SoLuongLoi,
+        PhoiLabel: phoi.TenLoaiPhoi || phoi.MaVatTu || null
+    }))
+);
+
 export default function WorkCenterPreviewDrawer({ record, now, onClose, onListChanged }) {
     const navigate = useNavigate();
+    const recordId = record?.bienBanId ?? record?.BienBanId ?? record?.Id;
     const [detail, setDetail] = useState(null);
     const [attachments, setAttachments] = useState([]);
     const [imageUrls, setImageUrls] = useState([]);
@@ -72,14 +84,16 @@ export default function WorkCenterPreviewDrawer({ record, now, onClose, onListCh
             clearImages();
             const [detailResponse, attachmentResponse] = await Promise.all([
                 getWorkCenterDetail(record),
-                getBienBanAttachments(record.bienBanId).catch(() => ({ data: [] }))
+                isDoiTraRecord(record)
+                    ? Promise.resolve({ data: [] })
+                    : getBienBanAttachments(recordId).catch(() => ({ data: [] }))
             ]);
             setDetail(detailResponse.data || null);
             const files = Array.isArray(attachmentResponse.data) ? attachmentResponse.data : [];
             setAttachments(files);
             const previews = await Promise.all(files.filter(isImage).slice(0, 3).map(async (attachment) => {
                 try {
-                    const response = await downloadBienBanAttachment(record.bienBanId, attachment.id);
+                    const response = await downloadBienBanAttachment(recordId, attachment.id);
                     return { id: attachment.id, name: attachment.originalName, url: await createImageUrl(attachment, response.data), error: false };
                 } catch (previewError) {
                     return {
@@ -98,7 +112,7 @@ export default function WorkCenterPreviewDrawer({ record, now, onClose, onListCh
         } finally {
             setLoading(false);
         }
-    }, [clearImages, record]);
+    }, [clearImages, record, recordId]);
 
     useEffect(() => {
         if (record) load();
@@ -110,14 +124,30 @@ export default function WorkCenterPreviewDrawer({ record, now, onClose, onListCh
         return clearImages;
     }, [clearImages, load, record]);
 
-    const info = detail?.info || detail?.bienBan || detail?.data || {};
-    const defects = useMemo(() => detail?.defects || detail?.loi || [], [detail]);
+    const info = isDoiTraRecord(record)
+        ? { ...(detail?.phieu || {}), MoTaChung: detail?.kph?.kphPhieu?.MoTaChiTietKph || null }
+        : detail?.info || detail?.bienBan || detail?.data || {};
+    const defects = useMemo(() => isDoiTraRecord(record)
+        ? getDoiTraDefects(detail)
+        : detail?.defects || detail?.loi || [], [detail, record]);
     const defectImages = useMemo(() => [...new Set(defects.flatMap((defect) => parseImageUrls(defect.ImageUrls || defect.ImageUrl)))]
         .map((url) => ({ url: getAssetUrl(url), name: "Ảnh lỗi" })), [defects]);
-    const proposals = detail?.xuLy || detail?.xuLyRows || [];
-    const opinions = detail?.specialistOpinions || [];
+    const proposals = isDoiTraRecord(record)
+        ? detail?.kph?.xuLy || []
+        : detail?.xuLy || detail?.xuLyRows || [];
+    const opinions = isDoiTraRecord(record)
+        ? detail?.kph?.opinions || []
+        : detail?.specialistOpinions || [];
+    const departmentProgress = record?.DepartmentProgress?.length
+        ? record.DepartmentProgress
+        : isDoiTraRecord(record) ? opinions.map((opinion) => ({
+            departmentId: opinion.BoPhanId,
+            code: opinion.MaBoPhan,
+            name: opinion.TenBoPhan,
+            status: opinion.HasConfirmed ? "DONE" : opinion.HasOpinion ? "WAITING_LEAD" : "WAITING_INPUT"
+        })) : [];
     const priority = record ? getWaitingPriority(record, now) : null;
-    const title = record?.SoBienBan || record?.SoPhieu || `BB#${record?.bienBanId || ""}`;
+    const title = record?.SoBienBan || record?.SoPhieu || `BB#${recordId || ""}`;
     const inspectionQuantity = record?.HasMixedInspectionQuantity ? null : record?.InspectionQuantity;
 
     const changed = async () => {
@@ -219,11 +249,11 @@ export default function WorkCenterPreviewDrawer({ record, now, onClose, onListCh
                         </Stack>
 
                         {record?.recordType === "KPH_V01" && opinions.length > 0 ? (
-                            <WorkCenterQuickOpinion bienBanId={record.bienBanId} opinions={opinions} onChanged={changed} />
+                            <WorkCenterQuickOpinion bienBanId={recordId} opinions={opinions} onChanged={changed} />
                         ) : (
                             <Stack spacing={0.65}>
                                 <Typography variant="caption" color="text.secondary" fontWeight={800}>TIẾN ĐỘ BỘ PHẬN</Typography>
-                                {record?.DepartmentProgress?.length ? record.DepartmentProgress.map((department, index) => {
+                                {departmentProgress.length ? departmentProgress.map((department, index) => {
                                     const meta = PROGRESS_META[department.status] || PROGRESS_META.WAITING_STEP;
                                     return <Stack key={`${department.departmentId}-${index}`} direction="row" justifyContent="space-between" alignItems="center" spacing={1}>
                                         <Typography variant="body2" noWrap>{department.code || department.name}</Typography>

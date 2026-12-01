@@ -3,14 +3,14 @@ export const DOI_TRA_STATUS_META = {
     DANG_KIEM: { label: 'KCS đang kiểm', color: 'primary', step: 0 },
     CHO_TBP_KCS_XAC_NHAN: { label: 'Chờ TBP KCS xác nhận', color: 'secondary', step: 1 },
     TRA_LAI_KCS: { label: 'Trả lại KCS', color: 'warning', step: 0 },
-    CHO_B7_NHAP_DINH_MUC: { label: 'Chờ B7 nhập số lượng đổi trả', color: 'info', step: 2 },
+    CHO_B7_NHAP_DINH_MUC: { label: 'Chờ nhập số lượng đổi trả', color: 'info', step: 2 },
     CHO_CAC_KE_HOACH_KCS: { label: 'Chờ các kế hoạch hoàn tất KCS', color: 'warning', step: 1 },
     CHO_THIET_LAP_KPH: { label: 'Chờ thiết lập KPH', color: 'info', step: 2 },
     CHO_Y_KIEN_KPH: { label: 'Chờ ý kiến phòng ban', color: 'warning', step: 3 },
     CHO_XAC_NHAN_CUOI_KPH: { label: 'Chờ xác nhận cuối KPH', color: 'secondary', step: 4 },
     CHO_BGD_XAC_NHAN: { label: 'Chờ Ban giám đốc xác nhận', color: 'secondary', step: 5 },
     CHO_THEO_DOI: { label: 'Chờ theo dõi đánh giá', color: 'warning', step: 6 },
-    KPH_HOAN_TAT_CHO_B7: { label: 'KPH hoàn tất, chờ B7', color: 'info', step: 7 },
+    KPH_HOAN_TAT_CHO_B7: { label: 'KPH hoàn tất, chờ xác nhận số lượng', color: 'info', step: 7 },
     KPH_HOAN_TAT_CHO_KHO: { label: 'KPH hoàn tất, chờ Kho', color: 'info', step: 7 },
     HOAN_TAT: { label: 'Hoàn tất', color: 'success', step: 8 },
     DA_HUY: { label: 'Đã hủy', color: 'error', step: 0 }
@@ -20,16 +20,16 @@ export const doiTraStatusMeta = (status) =>
     DOI_TRA_STATUS_META[status] || { label: status || 'Không xác định', color: 'default', step: 0 };
 
 export const DOI_TRA_DINH_MUC_STATUS_META = {
-    CHUA_NHAP: { label: 'B7 chưa nhập', color: 'default' },
-    DANG_NHAP: { label: 'B7 đang nhập', color: 'info' },
-    DA_XAC_NHAN: { label: 'B7 đã xác nhận', color: 'success' },
-    CAN_XAC_NHAN_LAI: { label: 'Cần B7 xác nhận lại', color: 'warning' },
+    CHUA_NHAP: { label: 'Chưa nhập số lượng đổi trả', color: 'default' },
+    DANG_NHAP: { label: 'Đang nhập số lượng đổi trả', color: 'info' },
+    DA_XAC_NHAN: { label: 'Đã xác nhận số lượng', color: 'success' },
+    CAN_XAC_NHAN_LAI: { label: 'Cần xác nhận lại số lượng', color: 'warning' },
     KHONG_AP_DUNG: { label: 'Không áp dụng B7', color: 'default' }
 };
 
 export const doiTraDinhMucStatusMeta = (status) =>
     DOI_TRA_DINH_MUC_STATUS_META[status]
-    || { label: status || 'B7 chưa nhập', color: 'default' };
+    || { label: status || 'Chưa nhập số lượng đổi trả', color: 'default' };
 
 export const DOI_TRA_HISTORY_ACTION_LABELS = {
     CREATE_DRAFT: 'Tạo phiếu',
@@ -39,7 +39,7 @@ export const DOI_TRA_HISTORY_ACTION_LABELS = {
     KCS_RESUBMIT: 'KCS hoàn tất lại, tạo phiếu nhập và mở KPH',
     TBP_CONFIRM: 'TBP KCS duyệt',
     TBP_RETURN: 'TBP KCS trả lại',
-    B7_CONFIRM: 'B7 xác nhận hoàn tất',
+    B7_CONFIRM: 'Xác nhận số lượng và tạo LXVT',
     KHO_CONFIRM: 'Kho xác nhận nhập BTP lỗi',
     STOCK_CARD_RECORD: 'Ghi thẻ kho phiếu nhập BTP lỗi',
     KPH_SETUP: 'Thiết lập bộ phận lấy ý kiến KPH',

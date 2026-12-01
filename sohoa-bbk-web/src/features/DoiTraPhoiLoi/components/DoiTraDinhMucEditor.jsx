@@ -134,7 +134,7 @@ export default function DoiTraDinhMucEditor({
     return (
         <Stack spacing={1.5}>
             <Alert severity="info">
-                Sau khi KCS hoàn tất, B7 nhập số lượng đổi trả để hệ thống lấy định mức đơn hàng và tạo lệnh xuất bổ sung theo từng kho.
+                Sau khi KCS hoàn tất, người được phân quyền nhập số lượng đổi trả, xác nhận và tạo lệnh xuất bổ sung theo từng kho.
             </Alert>
             {dirty && <Alert severity="warning">Số lượng đổi trả đang có thay đổi chưa lưu.</Alert>}
             <TableContainer component={Paper} variant="outlined">
@@ -160,8 +160,8 @@ export default function DoiTraDinhMucEditor({
                         </TableRow>)}</TableBody>
                 </Table>
             </TableContainer>
-            {canEdit && <Paper elevation={3} sx={{ position: 'sticky', bottom: 8, zIndex: 3, p: 1, borderRadius: 2 }}><Stack direction="row" spacing={1} justifyContent="flex-end">
-                <Button variant="outlined" startIcon={saving ? <CircularProgress size={18} /> : <SaveOutlinedIcon />} disabled={saving || confirming} onClick={save}>Lưu nháp số lượng</Button>
+            {(canEdit || canConfirm) && <Paper elevation={3} sx={{ position: 'sticky', bottom: 8, zIndex: 3, p: 1, borderRadius: 2 }}><Stack direction="row" spacing={1} justifyContent="flex-end">
+                {canEdit && <Button variant="outlined" startIcon={saving ? <CircularProgress size={18} /> : <SaveOutlinedIcon />} disabled={saving || confirming} onClick={save}>Lưu nháp số lượng</Button>}
                 {canConfirm && <Button variant="contained" color="success" startIcon={confirming ? <CircularProgress size={18} /> : <TaskAltOutlinedIcon />} disabled={saving || confirming || dirty || !complete} onClick={confirm}>Xác nhận &amp; tạo LXVT</Button>}
             </Stack></Paper>}
         </Stack>

@@ -36,6 +36,7 @@ export default function Sidebar({
     const showDoiTraPhoiLoi = permissions.includes('THUC_HIEN_KIEM')
         || permissions.includes('XEM_PHIEU_KIEM')
         || permissions.includes('XAC_NHAN_LOI')
+        || permissions.includes('NHAP_SO_MET_DOI_PHOI_LOI')
         || String(currentUser?.maBoPhan || currentUser?.boPhan || '').trim().toUpperCase() === 'B7'
         || permissions.includes('QUAN_TRI_DM')
         || roles.some((role) => String(role || '').toUpperCase().includes('ADMIN'));
