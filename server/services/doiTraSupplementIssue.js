@@ -12,20 +12,41 @@ const getActiveSupplementIssues = async (executor, phieuId) => {
         .query(`
             SELECT linkRow.Id,linkRow.PhieuId,linkRow.SourceLenhXuatVTId,linkRow.SoLenhXuatVT,
                 linkRow.SourceKhoXuatId,linkRow.TrangThai,linkRow.CreatedAt,
-                warehouse.Ten_Kho AS TenKhoXuat,issue.TrangThai AS ErpTrangThai,issue.TonTai
+                warehouse.Ten_Kho AS TenKhoXuat,issue.TrangThai AS ErpTrangThai,issue.TonTai,
+                issue.ID_HinhThucXuatVT AS IssueTypeId,issueType.Ten_HinhThucXuatVT AS IssueTypeName,
+                issue.ID_DonVi AS UnitId,issue.ID_BoPhan AS DepartmentId,
+                unitRow.Ten_DonVi AS UnitName,department.Ten_BoPhan AS DepartmentName,
+                issue.ID_KeHoachSanXuat AS ProductionPlanId,
+                productionPlan.ID_QuyTrinhSanXuat AS ProcessId,
+                processRow.KyHieu_QuyTrinhSanXuat AS ProcessCode,
+                processRow.Ten_QuyTrinhSanXuat AS ProcessName,issue.GhiChu
             FROM dbo.DOI_TRA_PHOI_LOI_LENH_XUAT_VT linkRow
             LEFT JOIN TAG_QTKD.dbo.LenhXuatVT issue ON issue.ID_LenhXuatVT=linkRow.SourceLenhXuatVTId
+            LEFT JOIN TAG_QTKD.dbo.DM_HinhThucXuatVT issueType
+              ON issueType.ID_HinhThucXuatVT=issue.ID_HinhThucXuatVT
             LEFT JOIN TAG_QTKD.dbo.DM_Kho warehouse ON warehouse.ID_Kho=linkRow.SourceKhoXuatId
+            LEFT JOIN TAG_System.dbo.DM_BoPhan department ON department.ID_BoPhan=issue.ID_BoPhan
+            LEFT JOIN TAG_System.dbo.DM_DonVi unitRow
+              ON unitRow.ID_DonVi=COALESCE(issue.ID_DonVi,department.ID_DonVi)
+            LEFT JOIN TAG_QLSX.dbo.KeHoachSanXuat productionPlan
+              ON productionPlan.ID_KeHoachSanXuat=issue.ID_KeHoachSanXuat
+            LEFT JOIN TAG_QTKD.dbo.DM_QuyTrinhSanXuat processRow
+              ON processRow.ID_QuyTrinhSanXuat=productionPlan.ID_QuyTrinhSanXuat
             WHERE linkRow.PhieuId=@PhieuId AND linkRow.TrangThai=N'ACTIVE'
             ORDER BY linkRow.SourceKhoXuatId,linkRow.Id;
         `);
     return result.recordset || [];
 };
 
-const loadIssueMaterialContext = async (executor, phieuId, userId) => {
+const loadIssueMaterialContext = async (executor, {
+    phieuId, userId, selectedDepartmentId, issueMode, selectedPlanId
+}) => {
     const result = await requestFor(executor)
         .input('PhieuId', sql.Int, phieuId)
         .input('UserId', sql.Int, userId)
+        .input('SelectedDepartmentId', sql.SmallInt, selectedDepartmentId)
+        .input('IssueMode', sql.NVarChar(20), issueMode)
+        .input('SelectedPlanId', sql.Int, selectedPlanId)
         .query(`
             IF NOT EXISTS(
                 SELECT 1 FROM dbo.DOI_TRA_PHOI_LOI
@@ -38,10 +59,9 @@ const loadIssueMaterialContext = async (executor, phieuId, userId) => {
             );
             IF @PlanCount<>1 THROW 52310,N'Không xác định được duy nhất kế hoạch sản xuất của phiếu.',1;
 
-            DECLARE @PlanId INT=(SELECT TRY_CONVERT(INT,PlanID) FROM dbo.DOI_TRA_PHOI_LOI_PLAN WHERE PhieuId=@PhieuId);
-            DECLARE @OrderId INT,@CustomerId SMALLINT,@DepartmentId SMALLINT;
-            SELECT @OrderId=productionOrder.ID_DonHang,@CustomerId=customerOrder.ID_KhachHang,
-                @DepartmentId=productionPlan.ID_BoPhan
+            DECLARE @SourcePlanId INT=(SELECT TRY_CONVERT(INT,PlanID) FROM dbo.DOI_TRA_PHOI_LOI_PLAN WHERE PhieuId=@PhieuId);
+            DECLARE @OrderId INT,@CustomerId SMALLINT;
+            SELECT @OrderId=productionOrder.ID_DonHang,@CustomerId=customerOrder.ID_KhachHang
             FROM TAG_QLSX.dbo.KeHoachSanXuat productionPlan
             JOIN TAG_QLSX.dbo.LenhSanXuat productionOrder
               ON productionOrder.ID_LenhSanXuat=productionPlan.ID_LenhSanXuat
@@ -49,9 +69,9 @@ const loadIssueMaterialContext = async (executor, phieuId, userId) => {
             JOIN TAG_QTKD.dbo.DonHang customerOrder
               ON customerOrder.ID_DonHang=productionOrder.ID_DonHang
              AND customerOrder.TonTai=1
-            WHERE productionPlan.ID_KeHoachSanXuat=@PlanId AND productionPlan.TonTai=1;
-            IF @OrderId IS NULL OR @CustomerId IS NULL OR @DepartmentId IS NULL
-                THROW 52311,N'Kế hoạch, đơn hàng hoặc bộ phận sản xuất không còn hiệu lực.',1;
+            WHERE productionPlan.ID_KeHoachSanXuat=@SourcePlanId AND productionPlan.TonTai=1;
+            IF @OrderId IS NULL OR @CustomerId IS NULL
+                THROW 52311,N'Kế hoạch hoặc đơn hàng không còn hiệu lực.',1;
 
             DECLARE @ErpAccountCount INT=(
                 SELECT COUNT(*)
@@ -63,14 +83,39 @@ const loadIssueMaterialContext = async (executor, phieuId, userId) => {
             );
             IF @ErpAccountCount<>1
                 THROW 52312,N'Tài khoản B7 chưa được ánh xạ duy nhất với tài khoản ERP.',1;
-            DECLARE @ErpAccountId SMALLINT=(
-                SELECT externalAccount.ID_TaiKhoanDangNhap
+            DECLARE @ErpAccountId SMALLINT;
+            SELECT @ErpAccountId=externalAccount.ID_TaiKhoanDangNhap
                 FROM dbo.USERS localUser
                 JOIN TAG_System.dbo.TaiKhoanDangNhap externalAccount
                   ON LOWER(LTRIM(RTRIM(externalAccount.TenDangNhap))) COLLATE DATABASE_DEFAULT
                    = LOWER(LTRIM(RTRIM(localUser.Username))) COLLATE DATABASE_DEFAULT
-                WHERE localUser.Id=@UserId
-            );
+                WHERE localUser.Id=@UserId;
+
+            DECLARE @SelectedUnitId SMALLINT;
+            SELECT @SelectedUnitId=department.ID_DonVi
+            FROM TAG_System.dbo.DM_BoPhan department
+            WHERE department.ID_BoPhan=@SelectedDepartmentId
+              AND department.SuDung=1 AND department.TonTai=1;
+            IF @SelectedUnitId IS NULL
+                THROW 52322,N'Bộ phận nhận lệnh cấp bù không tồn tại hoặc đã ngừng hoạt động.',1;
+
+            IF @IssueMode NOT IN(N'SUPPLEMENT',N'OTHER')
+                THROW 52323,N'Hình thức tạo lệnh cấp bù không hợp lệ.',1;
+            IF @IssueMode=N'SUPPLEMENT' AND NOT EXISTS(
+                SELECT 1
+                FROM TAG_QLSX.dbo.KeHoachSanXuat selectedPlan
+                JOIN TAG_QLSX.dbo.LenhSanXuat selectedOrder
+                  ON selectedOrder.ID_LenhSanXuat=selectedPlan.ID_LenhSanXuat
+                 AND selectedOrder.TonTai=1
+                JOIN TAG_QTKD.dbo.DonHang customerOrder
+                  ON customerOrder.ID_DonHang=selectedOrder.ID_DonHang
+                 AND customerOrder.TonTai=1
+                WHERE selectedPlan.ID_KeHoachSanXuat=@SelectedPlanId
+                  AND selectedPlan.TonTai=1 AND selectedPlan.TrangThai>=5
+                  AND selectedOrder.ID_DonHang=@OrderId
+            ) THROW 52324,N'Kế hoạch nhận lệnh bổ sung không hợp lệ, đã ngừng hoặc khác đơn hàng.',1;
+            IF @IssueMode=N'OTHER' AND @SelectedPlanId IS NOT NULL
+                THROW 52325,N'Xuất khác không được gắn kế hoạch sản xuất.',1;
 
             CREATE TABLE #Material(
                 SourceVatTuId INT NOT NULL PRIMARY KEY,MaVatTu NVARCHAR(100) NULL,
@@ -124,7 +169,7 @@ const loadIssueMaterialContext = async (executor, phieuId, userId) => {
                     FROM #Material WHERE DonHangMatchCount<>1 ORDER BY MaVatTu
                     FOR XML PATH(''),TYPE).value('.','NVARCHAR(MAX)'),1,2,N'')
             );
-            IF @InvalidOrderMaterials IS NOT NULL
+            IF @IssueMode=N'SUPPLEMENT' AND @InvalidOrderMaterials IS NOT NULL
             BEGIN
                 DECLARE @InvalidOrderMessage NVARCHAR(2048)=N'Không tìm thấy duy nhất DonHang_VatTu cho: '+@InvalidOrderMaterials;
                 THROW 52315,@InvalidOrderMessage,1;
@@ -135,7 +180,7 @@ const loadIssueMaterialContext = async (executor, phieuId, userId) => {
                     FROM #Material WHERE DinhMucVatTu IS NULL OR DinhMucVatTu<=0 ORDER BY MaVatTu
                     FOR XML PATH(''),TYPE).value('.','NVARCHAR(MAX)'),1,2,N'')
             );
-            IF @MissingQuotas IS NOT NULL
+            IF @IssueMode=N'SUPPLEMENT' AND @MissingQuotas IS NOT NULL
             BEGIN
                 DECLARE @MissingQuotaMessage NVARCHAR(2048)=N'DonHang_VatTu chưa có định mức hợp lệ cho: '+@MissingQuotas;
                 THROW 52316,@MissingQuotaMessage,1;
@@ -152,8 +197,16 @@ const loadIssueMaterialContext = async (executor, phieuId, userId) => {
                 THROW 52317,@InvalidWarehouseMessage,1;
             END;
 
-            SELECT @PlanId AS PlanId,@OrderId AS OrderId,@CustomerId AS CustomerId,
-                @DepartmentId AS DepartmentId,@ErpAccountId AS ErpAccountId;
+            SELECT CASE WHEN @IssueMode=N'SUPPLEMENT' THEN CONVERT(TINYINT,2) ELSE CONVERT(TINYINT,9) END AS IssueTypeId,
+                CASE WHEN @IssueMode=N'SUPPLEMENT' THEN @SelectedPlanId END AS PlanId,
+                @OrderId AS OrderId,@CustomerId AS CustomerId,@SelectedUnitId AS UnitId,
+                @SelectedDepartmentId AS DepartmentId,@ErpAccountId AS ErpAccountId,
+                sourceSnapshot.PlanNo AS SourcePlanNo,sourceSnapshot.PlanID AS SourcePlanId,
+                sourceSnapshot.OrderCode AS SourceOrderCode,
+                sourceSnapshot.OperationCode AS SourceOperationCode,
+                sourceSnapshot.ProductCode AS SourceProductCode
+            FROM dbo.DOI_TRA_PHOI_LOI_PLAN sourceSnapshot
+            WHERE sourceSnapshot.PhieuId=@PhieuId;
             SELECT SourceVatTuId,MaVatTu,SoLuongDoiTra,SourceDonHangVatTuId,DinhMucVatTu,SourceKhoXuatId
             FROM #Material ORDER BY SourceKhoXuatId,MaVatTu,SourceVatTuId;
         `);
@@ -162,6 +215,14 @@ const loadIssueMaterialContext = async (executor, phieuId, userId) => {
         materials: result.recordsets?.[1] || []
     };
 };
+
+const buildIssueNote = (soPhieu, header) => [
+    soPhieu && `Đổi trả ${soPhieu}`,
+    (header.SourcePlanNo || header.SourcePlanId) && `KH nguồn ${header.SourcePlanNo || header.SourcePlanId}`,
+    header.SourceOrderCode && `ĐH ${header.SourceOrderCode}`,
+    header.SourceOperationCode && `CĐ ${header.SourceOperationCode}`,
+    header.SourceProductCode && `SP ${header.SourceProductCode}`
+].filter(Boolean).join('; ').slice(0, 255);
 
 const allocateIssueNumber = async (executor) => {
     const result = await requestFor(executor).query(`
@@ -181,29 +242,39 @@ const allocateIssueNumber = async (executor) => {
     return result.recordset?.[0]?.SoLenh;
 };
 
-const createDoiTraSupplementIssues = async (executor, { phieuId, userId, soPhieu }) => {
+const createDoiTraSupplementIssues = async (executor, {
+    phieuId, userId, soPhieu, departmentId, issueMode, planId
+}) => {
     const existing = await getActiveSupplementIssues(executor, phieuId);
     if (existing.length) return existing;
 
-    const { header, materials } = await loadIssueMaterialContext(executor, phieuId, userId);
+    const { header, materials } = await loadIssueMaterialContext(executor, {
+        phieuId,
+        userId,
+        selectedDepartmentId: departmentId,
+        issueMode,
+        selectedPlanId: planId
+    });
     if (!header || !materials.length) {
         const error = new Error('Không đủ dữ liệu tạo lệnh xuất vật tư');
         error.number = ERP_VALIDATION_ERROR_MIN;
         throw error;
     }
     const groups = groupMaterialsByWarehouse(materials);
+    const note = buildIssueNote(soPhieu, header);
 
     for (const [warehouseId, rows] of groups.entries()) {
         const issueNumber = await allocateIssueNumber(executor);
         const inserted = await requestFor(executor)
-            .input('IssueTypeId', sql.TinyInt, 2)
+            .input('IssueTypeId', sql.TinyInt, header.IssueTypeId)
             .input('IssueNumber', sql.NVarChar(20), issueNumber)
             .input('CustomerId', sql.SmallInt, header.CustomerId)
             .input('WarehouseId', sql.SmallInt, warehouseId)
             .input('DepartmentId', sql.SmallInt, header.DepartmentId)
+            .input('UnitId', sql.SmallInt, header.UnitId)
             .input('PlanId', sql.Int, header.PlanId)
             .input('ErpAccountId', sql.SmallInt, header.ErpAccountId)
-            .input('Note', sql.NVarChar(255), `Tự động từ phiếu đổi trả ${soPhieu}`)
+            .input('Note', sql.NVarChar(255), note)
             .query(`
                 IF EXISTS(SELECT 1 FROM TAG_QTKD.dbo.LenhXuatVT WHERE So_LenhXuatVT=@IssueNumber)
                     THROW 52319,N'Số lệnh xuất vật tư vừa được sử dụng. Vui lòng thử lại.',1;
@@ -215,7 +286,7 @@ const createDoiTraSupplementIssues = async (executor, { phieuId, userId, soPhieu
                     TaiKhoan_PheDuyet,Ngay_PheDuyet,TrangThai,TonTai
                 ) VALUES(
                     @IssueTypeId,@IssueNumber,GETDATE(),@CustomerId,@WarehouseId,
-                    NULL,NULL,@DepartmentId,@PlanId,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,@Note,
+                    NULL,@UnitId,@DepartmentId,@PlanId,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,@Note,
                     @ErpAccountId,GETDATE(),@ErpAccountId,GETDATE(),NULL,NULL,0,1
                 );
                 SELECT CONVERT(INT,SCOPE_IDENTITY()) AS IssueId;
@@ -226,9 +297,10 @@ const createDoiTraSupplementIssues = async (executor, { phieuId, userId, soPhieu
         for (const row of rows) {
             await requestFor(executor)
                 .input('IssueId', sql.Int, issueId)
-                .input('OrderMaterialId', sql.Int, row.SourceDonHangVatTuId)
+                .input('IssueMode', sql.NVarChar(20), issueMode)
+                .input('OrderMaterialId', sql.Int, issueMode === 'SUPPLEMENT' ? row.SourceDonHangVatTuId : 0)
                 .input('MaterialId', sql.Int, row.SourceVatTuId)
-                .input('Quota', sql.Decimal(18, 8), row.DinhMucVatTu)
+                .input('Quota', sql.Decimal(18, 8), issueMode === 'SUPPLEMENT' ? row.DinhMucVatTu : null)
                 .input('Quantity', sql.Decimal(18, 3), row.SoLuongDoiTra)
                 .input('PhieuId', sql.Int, phieuId)
                 .input('UserId', sql.Int, userId)
@@ -237,7 +309,8 @@ const createDoiTraSupplementIssues = async (executor, { phieuId, userId, soPhieu
                         ID_LenhXuatVT,ID_DonHang_VatTu,ID_VatTu,DinhMuc_VatTu,SoLuong_VatTu
                     ) VALUES(@IssueId,@OrderMaterialId,@MaterialId,@Quota,@Quantity);
                     UPDATE dbo.DOI_TRA_PHOI_LOI_VAT_TU_DINH_MUC
-                    SET SourceDonHangVatTuId=@OrderMaterialId,DinhMuc=@Quota,
+                    SET SourceDonHangVatTuId=CASE WHEN @IssueMode=N'SUPPLEMENT' THEN @OrderMaterialId ELSE SourceDonHangVatTuId END,
+                        DinhMuc=CASE WHEN @IssueMode=N'SUPPLEMENT' THEN @Quota ELSE DinhMuc END,
                         SourceLenhXuatVTId=@IssueId,UpdatedBy=@UserId,UpdatedAt=SYSDATETIME()
                     WHERE PhieuId=@PhieuId AND SourceVatTuId=@MaterialId;
                 `);
@@ -312,6 +385,7 @@ const cancelDraftSupplementIssuesForKcsReturn = async (executor, { phieuId, user
 module.exports = {
     ERP_VALIDATION_ERROR_MIN,
     ERP_VALIDATION_ERROR_MAX,
+    buildIssueNote,
     getActiveSupplementIssues,
     createDoiTraSupplementIssues,
     cancelDraftSupplementIssuesForKcsReturn

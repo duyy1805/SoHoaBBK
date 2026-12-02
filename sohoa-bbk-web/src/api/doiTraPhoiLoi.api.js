@@ -41,14 +41,17 @@ export const saveDoiTraPhoi = (id, rowVersion, items) =>
 export const saveDoiTraSoLuong = (id, rowVersion, items) =>
     axiosClient.put(`/doi-tra-phoi-loi/${id}/so-luong-doi-tra`, { rowVersion, items });
 
+export const getDoiTraIssueOptions = (phieuId) =>
+    axiosClient.get('/doi-tra-phoi-loi/issue-options', { params: { phieuId } });
+
 export const executeDoiTraAction = (id, actionCode, data) =>
     axiosClient.post(`/doi-tra-phoi-loi/${id}/actions/${actionCode}`, data);
 
 export const updateDoiTraReceiptBtpType = (id, quyTrinhSanXuatId) =>
     axiosClient.put(`/doi-tra-phoi-loi/${id}/receipt/btp-type`, { quyTrinhSanXuatId });
 
-export const confirmDoiTraSoLuong = (id, rowVersion) =>
-    axiosClient.post(`/doi-tra-phoi-loi/${id}/actions/B7_CONFIRM`, { rowVersion });
+export const confirmDoiTraSoLuong = (id, rowVersion, issueOptions) =>
+    axiosClient.post(`/doi-tra-phoi-loi/${id}/actions/B7_CONFIRM`, { rowVersion, ...issueOptions });
 
 export const getDoiTraKph = (id) => axiosClient.get(`/doi-tra-phoi-loi/${id}/kph`);
 export const saveDoiTraKphDescription = (id, rowVersion, moTaChiTietKph) =>

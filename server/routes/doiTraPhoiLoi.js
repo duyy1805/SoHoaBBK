@@ -505,6 +505,112 @@ router.get('/traceability-lookups', authorize(VIEW_PERMISSIONS), async (_req, re
     }
 });
 
+router.get('/issue-options', authorizeDoiTraAccess, async (req, res) => {
+    const phieuId = positiveId(req.query.phieuId);
+    if (!phieuId) return res.status(400).json({ message: 'Phiếu đổi trả không hợp lệ' });
+    try {
+        const pool = await poolPromise;
+        const result = await pool.request()
+            .input('UserId', sql.Int, userIdOf(req))
+            .input('PhieuId', sql.Int, phieuId)
+            .query(`
+                DECLARE @MatchCount INT=(
+                    SELECT COUNT(*)
+                    FROM dbo.USERS localUser
+                    JOIN TAG_System.dbo.TaiKhoanDangNhap externalAccount
+                      ON LOWER(LTRIM(RTRIM(externalAccount.TenDangNhap))) COLLATE DATABASE_DEFAULT
+                       = LOWER(LTRIM(RTRIM(localUser.Username))) COLLATE DATABASE_DEFAULT
+                    WHERE localUser.Id=@UserId
+                );
+                IF @MatchCount<>1
+                    THROW 52312,N'Tài khoản chưa được ánh xạ duy nhất với tài khoản ERP.',1;
+
+                DECLARE @DefaultDepartmentId SMALLINT;
+                SELECT @DefaultDepartmentId=externalAccount.ID_BoPhan
+                FROM dbo.USERS localUser
+                JOIN TAG_System.dbo.TaiKhoanDangNhap externalAccount
+                  ON LOWER(LTRIM(RTRIM(externalAccount.TenDangNhap))) COLLATE DATABASE_DEFAULT
+                   = LOWER(LTRIM(RTRIM(localUser.Username))) COLLATE DATABASE_DEFAULT
+                WHERE localUser.Id=@UserId;
+
+                DECLARE @SourcePlanId INT=(
+                    SELECT TRY_CONVERT(INT,PlanID)
+                    FROM dbo.DOI_TRA_PHOI_LOI_PLAN
+                    WHERE PhieuId=@PhieuId
+                );
+                DECLARE @SourceOrderId INT=(
+                    SELECT productionOrder.ID_DonHang
+                    FROM TAG_QLSX.dbo.KeHoachSanXuat sourcePlan
+                    JOIN TAG_QLSX.dbo.LenhSanXuat productionOrder
+                      ON productionOrder.ID_LenhSanXuat=sourcePlan.ID_LenhSanXuat
+                    WHERE sourcePlan.ID_KeHoachSanXuat=@SourcePlanId
+                      AND productionOrder.TonTai=1
+                );
+                IF @SourceOrderId IS NULL
+                    THROW 52311,N'Không xác định được đơn hàng từ kế hoạch nguồn của phiếu đổi trả.',1;
+
+                SELECT @DefaultDepartmentId AS DefaultDepartmentId,
+                    @SourcePlanId AS DefaultPlanId,
+                    sourceSnapshot.PlanNo AS SourcePlanNo,
+                    sourceSnapshot.PlanID AS SourcePlanId,
+                    sourceSnapshot.OrderCode AS SourceOrderCode,
+                    sourceSnapshot.OperationCode AS SourceOperationCode,
+                    sourceSnapshot.ProductCode AS SourceProductCode
+                FROM dbo.DOI_TRA_PHOI_LOI_PLAN sourceSnapshot
+                WHERE sourceSnapshot.PhieuId=@PhieuId;
+                SELECT CONVERT(INT,department.ID_BoPhan) AS Id,
+                    LTRIM(RTRIM(department.Ten_BoPhan)) AS Name,
+                    CONVERT(INT,department.ID_DonVi) AS UnitId,
+                    LTRIM(RTRIM(unitRow.Ten_DonVi)) AS UnitName
+                FROM TAG_System.dbo.DM_BoPhan department
+                LEFT JOIN TAG_System.dbo.DM_DonVi unitRow
+                  ON unitRow.ID_DonVi=department.ID_DonVi
+                WHERE department.SuDung=1 AND department.TonTai=1
+                ORDER BY unitRow.Ten_DonVi,department.Ten_BoPhan,department.ID_BoPhan;
+
+                SELECT productionPlan.ID_KeHoachSanXuat AS Id,
+                    productionPlan.ID_QuyTrinhSanXuat AS ProcessId,
+                    LTRIM(RTRIM(processRow.KyHieu_QuyTrinhSanXuat)) AS ProcessCode,
+                    LTRIM(RTRIM(processRow.Ten_QuyTrinhSanXuat)) AS ProcessName,
+                    productionPlan.ID_BoPhan AS DepartmentId,
+                    LTRIM(RTRIM(department.Ten_BoPhan)) AS DepartmentName,
+                    LTRIM(RTRIM(unitRow.Ten_DonVi)) AS UnitName,
+                    productionPlan.Ngay_BatDauSX AS StartDate,
+                    productionPlan.Ngay_KetThucSX AS EndDate,
+                    productionPlan.SoLuong_SanPham AS PlanQuantity
+                FROM TAG_QLSX.dbo.KeHoachSanXuat productionPlan
+                JOIN TAG_QLSX.dbo.LenhSanXuat productionOrder
+                  ON productionOrder.ID_LenhSanXuat=productionPlan.ID_LenhSanXuat
+                 AND productionOrder.TonTai=1
+                JOIN TAG_QTKD.dbo.DonHang customerOrder
+                  ON customerOrder.ID_DonHang=productionOrder.ID_DonHang
+                 AND customerOrder.TonTai=1
+                JOIN TAG_QTKD.dbo.DM_QuyTrinhSanXuat processRow
+                  ON processRow.ID_QuyTrinhSanXuat=productionPlan.ID_QuyTrinhSanXuat
+                LEFT JOIN TAG_System.dbo.DM_BoPhan department
+                  ON department.ID_BoPhan=productionPlan.ID_BoPhan
+                LEFT JOIN TAG_System.dbo.DM_DonVi unitRow
+                  ON unitRow.ID_DonVi=department.ID_DonVi
+                WHERE productionOrder.ID_DonHang=@SourceOrderId
+                  AND productionPlan.TonTai=1 AND productionPlan.TrangThai>=5
+                ORDER BY processRow.STT_QuyTrinhSanXuat,productionPlan.Ngay_BatDauSX,
+                    productionPlan.ID_KeHoachSanXuat;
+            `);
+        res.json({
+            defaultDepartmentId: Number(result.recordsets?.[0]?.[0]?.DefaultDepartmentId) || null,
+            defaultPlanId: Number(result.recordsets?.[0]?.[0]?.DefaultPlanId) || null,
+            sourcePlan: result.recordsets?.[0]?.[0] || null,
+            departments: result.recordsets?.[1] || [],
+            productionPlans: result.recordsets?.[2] || []
+        });
+    } catch (error) {
+        console.error('DoiTraPhoiLoi issue departments error:', error);
+        const number = Number(error?.number || error?.originalError?.info?.number);
+        res.status([52311, 52312].includes(number) ? 422 : 500)
+            .json({ message: errorMessage(error, 'Không tải được tùy chọn tạo lệnh cấp bù') });
+    }
+});
+
 router.get('/reports/defect-flow', authorizeDoiTraAccess, async (req, res) => {
     const filters = defectFlowFilters(req.query);
     if ((req.query.fromDate && !filters.fromDate) || (req.query.toDate && !filters.toDate)) {
@@ -1972,6 +2078,9 @@ router.post('/:id/actions/:actionCode', authorizeDoiTraAccess, async (req, res) 
     const soLuongBtpLoi = rawBtpQuantity === '' || rawBtpQuantity == null ? null : Number(rawBtpQuantity);
     const khoNhapId = positiveId(req.body?.khoNhapId);
     const quyTrinhSanXuatId = positiveId(req.body?.quyTrinhSanXuatId);
+    const issueDepartmentId = positiveId(req.body?.issueDepartmentId);
+    const issueMode = String(req.body?.issueMode || '').trim().toUpperCase();
+    const issuePlanId = positiveId(req.body?.issuePlanId);
     const isKcsCompletion = ['KCS_SUBMIT', 'KCS_RESUBMIT'].includes(actionCode);
     const receiptDrafts = (Array.isArray(req.body?.receipts) ? req.body.receipts : (isKcsCompletion ? [{
         soLuongBtpLoi,
@@ -1995,6 +2104,12 @@ router.post('/:id/actions/:actionCode', authorizeDoiTraAccess, async (req, res) 
     }
     if (!phieuId || !rowVersion || !supportedActions.includes(actionCode)
         || (ghiChu?.length || 0) > 1000 || (actionCode === 'TBP_RETURN' && !ghiChu)
+        || (actionCode === 'B7_CONFIRM' && (
+            !issueDepartmentId || issueDepartmentId > 32767
+            || !['SUPPLEMENT', 'OTHER'].includes(issueMode)
+            || (issueMode === 'SUPPLEMENT' && !issuePlanId)
+            || (issueMode === 'OTHER' && issuePlanId)
+        ))
     ) {
         return res.status(400).json({ message: 'Hành động, nội dung hoặc phiên bản dữ liệu không hợp lệ' });
     }
@@ -2098,7 +2213,10 @@ router.post('/:id/actions/:actionCode', authorizeDoiTraAccess, async (req, res) 
             generatedIssues = await createDoiTraSupplementIssues(transaction, {
                 phieuId,
                 userId: userIdOf(req),
-                soPhieu: workflowAction.SoPhieu
+                soPhieu: workflowAction.SoPhieu,
+                departmentId: issueDepartmentId,
+                issueMode,
+                planId: issuePlanId
             });
         } else if (isKcsCompletion) {
             generatedReceipt = await createDoiTraDefectReceipts(transaction, {
@@ -2465,12 +2583,29 @@ router.get('/:id', authorizeDoiTraAccess, async (req, res) => {
                 SELECT issueLink.Id,issueLink.SourceLenhXuatVTId,issueLink.SoLenhXuatVT,
                     issueLink.SourceKhoXuatId,warehouse.Ten_Kho AS TenKhoXuat,
                     issueLink.TrangThai,issueLink.CreatedAt,issueLink.CancelledAt,issueLink.CancelReason,
-                    issue.TrangThai AS ErpTrangThai,issue.TonTai
+                    issue.TrangThai AS ErpTrangThai,issue.TonTai,
+                    issue.ID_HinhThucXuatVT AS IssueTypeId,issueType.Ten_HinhThucXuatVT AS IssueTypeName,
+                    issue.ID_DonVi AS UnitId,issue.ID_BoPhan AS DepartmentId,
+                    unitRow.Ten_DonVi AS UnitName,department.Ten_BoPhan AS DepartmentName,
+                    issue.ID_KeHoachSanXuat AS ProductionPlanId,
+                    productionPlan.ID_QuyTrinhSanXuat AS ProcessId,
+                    processRow.KyHieu_QuyTrinhSanXuat AS ProcessCode,
+                    processRow.Ten_QuyTrinhSanXuat AS ProcessName,issue.GhiChu
                 FROM dbo.DOI_TRA_PHOI_LOI_LENH_XUAT_VT issueLink
                 LEFT JOIN TAG_QTKD.dbo.LenhXuatVT issue
                   ON issue.ID_LenhXuatVT=issueLink.SourceLenhXuatVTId
+                LEFT JOIN TAG_QTKD.dbo.DM_HinhThucXuatVT issueType
+                  ON issueType.ID_HinhThucXuatVT=issue.ID_HinhThucXuatVT
                 LEFT JOIN TAG_QTKD.dbo.DM_Kho warehouse
                   ON warehouse.ID_Kho=issueLink.SourceKhoXuatId
+                LEFT JOIN TAG_System.dbo.DM_BoPhan department
+                  ON department.ID_BoPhan=issue.ID_BoPhan
+                LEFT JOIN TAG_System.dbo.DM_DonVi unitRow
+                  ON unitRow.ID_DonVi=COALESCE(issue.ID_DonVi,department.ID_DonVi)
+                LEFT JOIN TAG_QLSX.dbo.KeHoachSanXuat productionPlan
+                  ON productionPlan.ID_KeHoachSanXuat=issue.ID_KeHoachSanXuat
+                LEFT JOIN TAG_QTKD.dbo.DM_QuyTrinhSanXuat processRow
+                  ON processRow.ID_QuyTrinhSanXuat=productionPlan.ID_QuyTrinhSanXuat
                 WHERE issueLink.PhieuId=@PhieuId
                 ORDER BY CASE WHEN issueLink.TrangThai=N'ACTIVE' THEN 0 ELSE 1 END,
                     issueLink.CreatedAt DESC,issueLink.Id DESC;

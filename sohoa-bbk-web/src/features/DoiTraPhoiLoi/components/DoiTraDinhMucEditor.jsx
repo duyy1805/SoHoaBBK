@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-    Alert, Box, Button, Chip, CircularProgress, Paper, Stack, Table, TableBody, TableCell,
+    Alert, Autocomplete, Box, Button, Chip, CircularProgress, Dialog, DialogActions,
+    DialogContent, DialogTitle, MenuItem, Paper, Stack, Table, TableBody, TableCell,
     TableContainer, TableHead, TableRow, TextField, Typography
 } from '@mui/material';
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined';
 import TaskAltOutlinedIcon from '@mui/icons-material/TaskAltOutlined';
-import { confirmDoiTraSoLuong, saveDoiTraSoLuong } from '../../../api/doiTraPhoiLoi.api';
+import {
+    confirmDoiTraSoLuong, getDoiTraIssueOptions, saveDoiTraSoLuong
+} from '../../../api/doiTraPhoiLoi.api';
 import {
     doiTraDefectiveSetQuantity, doiTraPhoiCount, formatDoiTraQuantity
 } from '../doiTraPhoiLoi.utils';
@@ -13,6 +16,19 @@ import {
 const titleOf = (item) => [item.TenLoaiPhoi, item.SoPhoi && `Số phôi ${item.SoPhoi}`, item.KyHieu]
     .filter(Boolean).join(' — ') || `Phôi #${item.Id}`;
 const defectTitleOf = (item) => [item.MaLoi, item.TenLoi].filter(Boolean).join(' — ') || 'Lỗi chưa có tên';
+const issuePlanLabel = (item) => [
+    [item.ProcessCode, item.ProcessName].filter(Boolean).join(' - '),
+    item.DepartmentName,
+    item.StartDate && new Date(item.StartDate).toLocaleDateString('vi-VN'),
+    `KH #${item.Id}`
+].filter(Boolean).join(' · ');
+const sourceNotePreview = (soPhieu, sourcePlan) => [
+    soPhieu && `Đổi trả ${soPhieu}`,
+    (sourcePlan?.SourcePlanNo || sourcePlan?.SourcePlanId) && `KH nguồn ${sourcePlan.SourcePlanNo || sourcePlan.SourcePlanId}`,
+    sourcePlan?.SourceOrderCode && `ĐH ${sourcePlan.SourceOrderCode}`,
+    sourcePlan?.SourceOperationCode && `CĐ ${sourcePlan.SourceOperationCode}`,
+    sourcePlan?.SourceProductCode && `SP ${sourcePlan.SourceProductCode}`
+].filter(Boolean).join('; ').slice(0, 255);
 const DefectivePartList = ({ items = [] }) => <Stack spacing={0.75} sx={{ mt: 1 }}>
     {items.map((part, index) => <Box key={part.Id || `${part.SourceLoiPhoiId}-${index}`} sx={{
         px: 1, py: 0.75, border: 1, borderColor: 'divider', borderRadius: 1.25, bgcolor: '#fafbfc'
@@ -78,6 +94,14 @@ export default function DoiTraDinhMucEditor({
     const [dirty, setDirty] = useState(false);
     const [saving, setSaving] = useState(false);
     const [confirming, setConfirming] = useState(false);
+    const [departmentDialogOpen, setDepartmentDialogOpen] = useState(false);
+    const [departmentLoading, setDepartmentLoading] = useState(false);
+    const [departments, setDepartments] = useState([]);
+    const [selectedDepartment, setSelectedDepartment] = useState(null);
+    const [issueMode, setIssueMode] = useState('OTHER');
+    const [productionPlans, setProductionPlans] = useState([]);
+    const [selectedPlan, setSelectedPlan] = useState(null);
+    const [sourcePlan, setSourcePlan] = useState(null);
 
     useEffect(() => {
         setDraft(createDraft(phoiItems, dinhMucItems));
@@ -114,13 +138,43 @@ export default function DoiTraDinhMucEditor({
         }
     };
 
-    const confirm = async () => {
+    const openDepartmentDialog = async () => {
         if (dirty) return window.alert('Vui lòng lưu nháp số lượng đổi trả trước khi xác nhận.');
         if (!complete) return window.alert('Vui lòng nhập số lượng đổi trả cho tất cả vật tư.');
-        if (!window.confirm('Xác nhận số lượng đổi trả và tạo lệnh xuất vật tư bổ sung?')) return;
+        try {
+            setDepartmentLoading(true);
+            const response = await getDoiTraIssueOptions(phieu.Id);
+            const options = response.data?.departments || [];
+            const plans = response.data?.productionPlans || [];
+            const defaultId = Number(response.data?.defaultDepartmentId);
+            const defaultPlanId = Number(response.data?.defaultPlanId);
+            setDepartments(options);
+            setSelectedDepartment(options.find((item) => Number(item.Id) === defaultId) || null);
+            setProductionPlans(plans);
+            setSelectedPlan(plans.find((item) => Number(item.Id) === defaultPlanId) || plans[0] || null);
+            setIssueMode(plans.length ? 'SUPPLEMENT' : 'OTHER');
+            setSourcePlan(response.data?.sourcePlan || null);
+            setDepartmentDialogOpen(true);
+        } catch (error) {
+            window.alert(error.response?.data?.message || 'Không tải được danh sách bộ phận nhận lệnh cấp bù.');
+        } finally {
+            setDepartmentLoading(false);
+        }
+    };
+
+    const confirm = async () => {
+        if (!selectedDepartment) return window.alert('Vui lòng chọn bộ phận nhận lệnh cấp bù.');
+        if (issueMode === 'SUPPLEMENT' && !selectedPlan) {
+            return window.alert('Vui lòng chọn kế hoạch nhận lệnh xuất bổ sung.');
+        }
         try {
             setConfirming(true);
-            await confirmDoiTraSoLuong(phieu.Id, phieu.RowVersion);
+            await confirmDoiTraSoLuong(phieu.Id, phieu.RowVersion, {
+                issueMode,
+                issueDepartmentId: Number(selectedDepartment.Id),
+                issuePlanId: issueMode === 'SUPPLEMENT' ? Number(selectedPlan.Id) : null
+            });
+            setDepartmentDialogOpen(false);
             await onChanged?.();
         } catch (error) {
             window.alert(error.response?.data?.message || 'Không xác nhận được số lượng đổi trả.');
@@ -162,8 +216,54 @@ export default function DoiTraDinhMucEditor({
             </TableContainer>
             {(canEdit || canConfirm) && <Paper elevation={3} sx={{ position: 'sticky', bottom: 8, zIndex: 3, p: 1, borderRadius: 2 }}><Stack direction="row" spacing={1} justifyContent="flex-end">
                 {canEdit && <Button variant="outlined" startIcon={saving ? <CircularProgress size={18} /> : <SaveOutlinedIcon />} disabled={saving || confirming} onClick={save}>Lưu nháp số lượng</Button>}
-                {canConfirm && <Button variant="contained" color="success" startIcon={confirming ? <CircularProgress size={18} /> : <TaskAltOutlinedIcon />} disabled={saving || confirming || dirty || !complete} onClick={confirm}>Xác nhận &amp; tạo LXVT</Button>}
+                {canConfirm && <Button variant="contained" color="success" startIcon={confirming || departmentLoading ? <CircularProgress size={18} /> : <TaskAltOutlinedIcon />} disabled={saving || confirming || departmentLoading || dirty || !complete} onClick={openDepartmentDialog}>Xác nhận &amp; tạo LXVT</Button>}
             </Stack></Paper>}
+            <Dialog open={departmentDialogOpen} onClose={() => !confirming && setDepartmentDialogOpen(false)} fullWidth maxWidth="sm">
+                <DialogTitle>Tạo lệnh xuất vật tư cấp bù</DialogTitle>
+                <DialogContent dividers>
+                    <Stack spacing={2}>
+                        <TextField select fullWidth label="Hình thức xuất" value={issueMode}
+                            onChange={(event) => setIssueMode(event.target.value)}>
+                            <MenuItem value="SUPPLEMENT" disabled={!productionPlans.length}>Xuất sản xuất (Bổ sung) — theo kế hoạch</MenuItem>
+                            <MenuItem value="OTHER">Xuất khác — không theo kế hoạch</MenuItem>
+                        </TextField>
+                        <Alert severity={issueMode === 'OTHER' ? 'warning' : 'info'}>
+                            {issueMode === 'OTHER'
+                                ? 'Lệnh không gắn kế hoạch hoặc quy trình sản xuất và không xuất hiện trong danh sách lệnh xuất sản xuất của ERP.'
+                                : 'Quy trình sản xuất của lệnh được xác định theo kế hoạch bạn chọn.'}
+                        </Alert>
+                        <Autocomplete
+                            options={departments}
+                            value={selectedDepartment}
+                            isOptionEqualToValue={(option, value) => Number(option.Id) === Number(value.Id)}
+                            getOptionLabel={(option) => [option.Name || `Bộ phận #${option.Id}`, option.UnitName]
+                                .filter(Boolean).join(' — ')}
+                            onChange={(_, value) => setSelectedDepartment(value)}
+                            renderInput={(params) => <TextField {...params} required label="Bộ phận nhận lệnh cấp bù" />}
+                        />
+                        {issueMode === 'SUPPLEMENT' && <Autocomplete
+                            options={productionPlans}
+                            value={selectedPlan}
+                            isOptionEqualToValue={(option, value) => Number(option.Id) === Number(value.Id)}
+                            getOptionLabel={issuePlanLabel}
+                            onChange={(_, value) => setSelectedPlan(value)}
+                            renderInput={(params) => <TextField {...params} required label="Kế hoạch nhận lệnh xuất bổ sung" />}
+                        />}
+                        <Box sx={{ p: 1.25, borderRadius: 1.5, bgcolor: '#f8fafc', border: 1, borderColor: 'divider' }}>
+                            <Typography variant="caption" color="text.secondary">Ghi chú LXVT từ kế hoạch nguồn KCS</Typography>
+                            <Typography variant="body2" fontWeight={700}>{sourceNotePreview(phieu.SoPhieu, sourcePlan) || '---'}</Typography>
+                        </Box>
+                    </Stack>
+                </DialogContent>
+                <DialogActions>
+                    <Button disabled={confirming} onClick={() => setDepartmentDialogOpen(false)}>Hủy</Button>
+                    <Button variant="contained" color="success"
+                        disabled={confirming || !selectedDepartment || (issueMode === 'SUPPLEMENT' && !selectedPlan)} onClick={confirm}
+                        startIcon={confirming ? <CircularProgress size={18} /> : <TaskAltOutlinedIcon />}>
+                        Tạo lệnh xuất vật tư
+                    </Button>
+                </DialogActions>
+            </Dialog>
         </Stack>
     );
 }
