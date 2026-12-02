@@ -1946,42 +1946,6 @@ const saveReturnQuantities = async (req, res) => {
 
                 SELECT Id,SoPhieu,TrangThai,RowVersion FROM dbo.DOI_TRA_PHOI_LOI WHERE Id=@PhieuId;
             `);
-        if (isKcsCompletion) {
-            await new sql.Request(transaction)
-                .input('PhieuId', sql.Int, phieuId)
-                .input('UserId', sql.Int, userIdOf(req))
-                .query(`
-                    DECLARE @GroupId INT,@PendingCount INT,@RequiresExecutive BIT;
-                    SELECT @GroupId=NhomPhieuId FROM dbo.DOI_TRA_PHOI_LOI WHERE Id=@PhieuId;
-                    SELECT @PendingCount=COUNT(*)
-                    FROM dbo.DOI_TRA_PHOI_LOI sibling
-                    WHERE sibling.NhomPhieuId=@GroupId AND sibling.TrangThai<>N'DA_HUY'
-                      AND NOT EXISTS(SELECT 1 FROM dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP receipt
-                          WHERE receipt.PhieuId=sibling.Id AND receipt.TrangThai=N'ACTIVE');
-                    IF @PendingCount>0
-                    BEGIN
-                        UPDATE dbo.DOI_TRA_PHOI_LOI SET TrangThai=N'CHO_CAC_KE_HOACH_KCS',CurrentStepId=NULL,
-                            UpdatedAt=SYSDATETIME() WHERE Id=@PhieuId;
-                    END
-                    ELSE
-                    BEGIN
-                        SET @RequiresExecutive=ISNULL((SELECT TOP 1 CAST(BitValue AS bit)
-                            FROM dbo.SYSTEM_SETTINGS WHERE SettingKey=N'REQUIRE_EXECUTIVE_APPROVAL_KPH'),0);
-                        INSERT dbo.DOI_TRA_PHOI_LOI_HISTORY(PhieuId,ActionCode,FromStatus,ToStatus,ActionBy,GhiChu)
-                        SELECT sibling.Id,N'GROUP_KPH_OPEN',sibling.TrangThai,N'CHO_THIET_LAP_KPH',@UserId,
-                            N'Tất cả kế hoạch đã hoàn tất KCS; mở một KPH chung cho nhóm'
-                        FROM dbo.DOI_TRA_PHOI_LOI sibling
-                        WHERE sibling.NhomPhieuId=@GroupId AND sibling.TrangThai=N'CHO_CAC_KE_HOACH_KCS';
-                        UPDATE sibling SET TrangThai=N'CHO_THIET_LAP_KPH',CurrentStepId=setupStep.Id,
-                            RequiresExecutiveApproval=@RequiresExecutive,UpdatedAt=SYSDATETIME()
-                        FROM dbo.DOI_TRA_PHOI_LOI sibling
-                        JOIN dbo.DOI_TRA_PHOI_LOI_WORKFLOW_STEP setupStep
-                          ON setupStep.WorkflowId=sibling.WorkflowId AND setupStep.StepCode=N'KPH_THIET_LAP'
-                        WHERE sibling.NhomPhieuId=@GroupId AND sibling.TrangThai<>N'DA_HUY'
-                          AND sibling.KcsCompletedAt IS NOT NULL;
-                    END;
-                `);
-        }
         await transaction.commit();
         started = false;
         res.json(encodeBinary({ success: true, phieu: result.recordset?.[0] }));

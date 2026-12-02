@@ -5,7 +5,7 @@ const normalizeIds = (values) => [...new Set((Array.isArray(values) ? values : [
     .filter((value) => Number.isInteger(value) && value > 0))];
 
 const roleLabels = {
-    PX: 'Phân xưởng xác nhận',
+    PX: 'Trưởng bộ phận xác nhận',
     KIEM_NGHIEM: 'Kiểm nghiệm xác nhận',
     TBP: 'Trưởng bộ phận xác nhận',
     KCS_CONG_DOAN: 'KCS hoàn tất',
