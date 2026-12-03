@@ -23,6 +23,7 @@ const {
 const {
     createDoiTraDefectReceipts,
     cancelDraftDefectReceipt,
+    cancelDefectReceiptByWarehouse,
     confirmDefectReceiptByWarehouse,
     recordDefectReceiptStockCard,
     updateDraftDefectReceiptProcess,
@@ -100,7 +101,7 @@ const canRunWorkflowAction = async (executor, user, phieu, actionCode) => {
     if (actionCode === 'STOCK_CARD_RECORD') return hasPermission(user, 'GHI_THE_KHO');
     if (isAdmin(user)) return true;
     const userId = Number(user?.userId || user?.id || 0);
-    if (actionCode === 'KCS_SUBMIT' || actionCode === 'KCS_RESUBMIT') {
+    if (['KCS_SUBMIT', 'KCS_RESUBMIT', 'KCS_RECREATE_RECEIPT'].includes(actionCode)) {
         return userId === Number(phieu.NguoiLapId) && hasPermission(user, 'THUC_HIEN_KIEM');
     }
     if (actionCode === 'TBP_CONFIRM' || actionCode === 'TBP_RETURN') {
@@ -108,7 +109,9 @@ const canRunWorkflowAction = async (executor, user, phieu, actionCode) => {
             && canLeadDepartment(executor, user, phieu.BoPhanKcsId);
     }
     if (actionCode === 'B7_CONFIRM') return canEnterReturnQuantities(user);
-    if (actionCode === 'KHO_CONFIRM') return hasPermission(user, 'XAC_NHAN_KHO_SXBT');
+    if (actionCode === 'KHO_CONFIRM' || actionCode === 'KHO_CANCEL') {
+        return hasPermission(user, 'XAC_NHAN_KHO_SXBT');
+    }
     return false;
 };
 const authorizeDoiTraAccess = async (req, res, next) => {
@@ -2082,7 +2085,8 @@ router.post('/:id/actions/:actionCode', authorizeDoiTraAccess, async (req, res) 
     const issueMode = String(req.body?.issueMode || '').trim().toUpperCase();
     const issuePlanId = positiveId(req.body?.issuePlanId);
     const isKcsCompletion = ['KCS_SUBMIT', 'KCS_RESUBMIT'].includes(actionCode);
-    const receiptDrafts = (Array.isArray(req.body?.receipts) ? req.body.receipts : (isKcsCompletion ? [{
+    const isReceiptCreation = isKcsCompletion || actionCode === 'KCS_RECREATE_RECEIPT';
+    const receiptDrafts = (Array.isArray(req.body?.receipts) ? req.body.receipts : (isReceiptCreation ? [{
         soLuongBtpLoi,
         khoNhapId,
         quyTrinhSanXuatId,
@@ -2094,16 +2098,16 @@ router.post('/:id/actions/:actionCode', authorizeDoiTraAccess, async (req, res) 
         phoiIds: [...new Set((Array.isArray(item?.phoiIds) ? item.phoiIds : []).map(positiveId).filter(Boolean))],
         suggestedProcessByPhoi: item?.suggestedProcessByPhoi || {}
     }));
-    const supportedActions = ['KCS_SUBMIT', 'KCS_RESUBMIT', 'TBP_CONFIRM', 'TBP_RETURN', 'B7_CONFIRM', 'KHO_CONFIRM', 'STOCK_CARD_RECORD'];
+    const supportedActions = ['KCS_SUBMIT', 'KCS_RESUBMIT', 'KCS_RECREATE_RECEIPT', 'TBP_CONFIRM', 'TBP_RETURN', 'B7_CONFIRM', 'KHO_CONFIRM', 'KHO_CANCEL', 'STOCK_CARD_RECORD'];
     const invalidReceiptDraft = receiptDrafts.some((item) => !item.warehouseId || item.warehouseId > 32767
         || !item.processId || item.processId > 255 || !Number.isFinite(item.quantity) || item.quantity <= 0
         || Math.abs(item.quantity * 100 - Math.round(item.quantity * 100)) > 1e-8 || !item.phoiIds.length);
     const duplicateProcess = new Set(receiptDrafts.map((item) => item.processId)).size !== receiptDrafts.length;
-    if (isKcsCompletion && (!receiptDrafts.length || invalidReceiptDraft || duplicateProcess)) {
+    if (isReceiptCreation && (!receiptDrafts.length || invalidReceiptDraft || duplicateProcess)) {
         return res.status(400).json({ message: 'Danh sách phiếu nhập BTP dự kiến không hợp lệ hoặc bị trùng loại BTP' });
     }
     if (!phieuId || !rowVersion || !supportedActions.includes(actionCode)
-        || (ghiChu?.length || 0) > 1000 || (actionCode === 'TBP_RETURN' && !ghiChu)
+        || (ghiChu?.length || 0) > 1000 || (['TBP_RETURN', 'KHO_CANCEL'].includes(actionCode) && !ghiChu)
         || (actionCode === 'B7_CONFIRM' && (
             !issueDepartmentId || issueDepartmentId > 32767
             || !['SUPPLEMENT', 'OTHER'].includes(issueMode)
@@ -2130,12 +2134,13 @@ router.post('/:id/actions/:actionCode', authorizeDoiTraAccess, async (req, res) 
                 SELECT phieu.Id,phieu.SoPhieu,phieu.NguoiLapId,phieu.BoPhanKcsId,phieu.TrangThai,
                     phieu.WorkflowId,phieu.CurrentStepId,planRow.RequiresB7,planRow.RequireLenhXuatVatTu,
                     transitionRow.Id AS TransitionId,transitionRow.ActionCode,transitionRow.ActionName,
-                    CASE WHEN @ActionCode IN(N'B7_CONFIRM',N'KHO_CONFIRM',N'STOCK_CARD_RECORD') THEN phieu.CurrentStepId ELSE transitionRow.ToStepId END AS ToStepId,
+                    CASE WHEN @ActionCode IN(N'B7_CONFIRM',N'KHO_CONFIRM',N'KHO_CANCEL',N'KCS_RECREATE_RECEIPT',N'STOCK_CARD_RECORD') THEN phieu.CurrentStepId
+                         ELSE transitionRow.ToStepId END AS ToStepId,
                     CASE WHEN @ActionCode=N'B7_CONFIRM' AND phieu.TrangThai=N'KPH_HOAN_TAT_CHO_B7'
                          THEN N'HOAN_TAT' WHEN @ActionCode=N'B7_CONFIRM' THEN phieu.TrangThai
                          WHEN @ActionCode=N'STOCK_CARD_RECORD' AND planRow.RequiresB7=0
                               AND phieu.TrangThai=N'KPH_HOAN_TAT_CHO_KHO' THEN N'HOAN_TAT'
-                         WHEN @ActionCode IN(N'KHO_CONFIRM',N'STOCK_CARD_RECORD') THEN phieu.TrangThai
+                         WHEN @ActionCode IN(N'KHO_CONFIRM',N'KHO_CANCEL',N'KCS_RECREATE_RECEIPT',N'STOCK_CARD_RECORD') THEN phieu.TrangThai
                          ELSE transitionRow.ToStatusCode END AS ToStatusCode
                 FROM dbo.DOI_TRA_PHOI_LOI phieu WITH (UPDLOCK,HOLDLOCK)
                 JOIN dbo.DOI_TRA_PHOI_LOI_WORKFLOW workflowRow ON workflowRow.Id=phieu.WorkflowId
@@ -2147,7 +2152,7 @@ router.post('/:id/actions/:actionCode', authorizeDoiTraAccess, async (req, res) 
                  AND transitionRow.ActionCode=@ActionCode
                  AND transitionRow.IsActive=1
                 WHERE phieu.Id=@PhieuId AND phieu.RowVersion=@RowVersion
-                  AND ((@ActionCode NOT IN(N'B7_CONFIRM',N'KHO_CONFIRM',N'STOCK_CARD_RECORD') AND transitionRow.Id IS NOT NULL)
+                  AND ((@ActionCode NOT IN(N'B7_CONFIRM',N'KHO_CONFIRM',N'KHO_CANCEL',N'KCS_RECREATE_RECEIPT',N'STOCK_CARD_RECORD') AND transitionRow.Id IS NOT NULL)
                     OR (@ActionCode=N'B7_CONFIRM' AND workflowRow.VersionNo>=5
                         AND planRow.RequiresB7=1
                         AND ((workflowRow.VersionNo>=6 AND phieu.KcsCompletedAt IS NOT NULL)
@@ -2165,6 +2170,28 @@ router.post('/:id/actions/:actionCode', authorizeDoiTraAccess, async (req, res) 
                             WHERE receiptLink.PhieuId=phieu.Id AND receiptLink.TrangThai=N'ACTIVE'
                               AND receipt.TonTai=1 AND receipt.TrangThai=0
                               AND receiptLink.WarehouseConfirmedAt IS NULL))
+                    OR (@ActionCode=N'KHO_CANCEL' AND workflowRow.VersionNo>=6
+                        AND phieu.KcsCompletedAt IS NOT NULL
+                        AND phieu.TrangThai<>N'DA_HUY'
+                        AND EXISTS(SELECT 1
+                            FROM dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP receiptLink
+                            JOIN TAG_QTKD.dbo.PhieuNhapBTP receipt
+                              ON receipt.ID_PhieuNhapBTP=receiptLink.SourcePhieuNhapBtpId
+                            WHERE receiptLink.PhieuId=phieu.Id AND receiptLink.TrangThai=N'ACTIVE'
+                              AND receipt.TonTai=1 AND receipt.TrangThai<>5)
+                        AND NOT EXISTS(SELECT 1
+                            FROM dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP receiptLink
+                            JOIN TAG_QTKD.dbo.PhieuNhapBTP receipt
+                              ON receipt.ID_PhieuNhapBTP=receiptLink.SourcePhieuNhapBtpId
+                            WHERE receiptLink.PhieuId=phieu.Id AND receiptLink.TrangThai=N'ACTIVE'
+                              AND (receipt.TonTai<>1 OR receipt.TrangThai=5)))
+                    OR (@ActionCode=N'KCS_RECREATE_RECEIPT' AND workflowRow.VersionNo>=6
+                        AND phieu.KcsCompletedAt IS NOT NULL
+                        AND phieu.TrangThai<>N'DA_HUY'
+                        AND NOT EXISTS(SELECT 1 FROM dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP receiptLink
+                            WHERE receiptLink.PhieuId=phieu.Id AND receiptLink.TrangThai=N'ACTIVE')
+                        AND EXISTS(SELECT 1 FROM dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP receiptLink
+                            WHERE receiptLink.PhieuId=phieu.Id AND receiptLink.TrangThai=N'CANCELLED'))
                     OR (@ActionCode=N'STOCK_CARD_RECORD' AND workflowRow.VersionNo>=6
                         AND phieu.KcsCompletedAt IS NOT NULL
                         AND phieu.TrangThai<>N'DA_HUY'
@@ -2188,7 +2215,7 @@ router.post('/:id/actions/:actionCode', authorizeDoiTraAccess, async (req, res) 
             return res.status(403).json({ message: 'Bạn không có quyền thực hiện hành động này' });
         }
 
-        if (isKcsCompletion) {
+        if (isReceiptCreation) {
             const submittedPhoiIds = receiptDrafts.flatMap((item) => item.phoiIds);
             if (new Set(submittedPhoiIds).size !== submittedPhoiIds.length) {
                 throw Object.assign(new Error('Một vật tư lỗi không được nằm trong nhiều phiếu nhập dự kiến.'), { number: 52120 });
@@ -2218,7 +2245,7 @@ router.post('/:id/actions/:actionCode', authorizeDoiTraAccess, async (req, res) 
                 issueMode,
                 planId: issuePlanId
             });
-        } else if (isKcsCompletion) {
+        } else if (isReceiptCreation) {
             generatedReceipt = await createDoiTraDefectReceipts(transaction, {
                 phieuId,
                 userId: userIdOf(req),
@@ -2235,6 +2262,12 @@ router.post('/:id/actions/:actionCode', authorizeDoiTraAccess, async (req, res) 
             generatedReceipt = await confirmDefectReceiptByWarehouse(transaction, {
                 phieuId,
                 userId: userIdOf(req)
+            });
+        } else if (actionCode === 'KHO_CANCEL') {
+            await cancelDefectReceiptByWarehouse(transaction, {
+                phieuId,
+                userId: userIdOf(req),
+                reason: ghiChu
             });
         } else if (actionCode === 'STOCK_CARD_RECORD') {
             generatedReceipt = await recordDefectReceiptStockCard(transaction, {
@@ -2358,6 +2391,8 @@ router.post('/:id/actions/:actionCode', authorizeDoiTraAccess, async (req, res) 
                     UPDATE dbo.DOI_TRA_PHOI_LOI SET TrangThai=@ToStatus,CurrentStepId=@ToStepId,
                         KcsCompletedBy=NULL,KcsCompletedAt=NULL,TbpKcsConfirmedBy=NULL,TbpKcsConfirmedAt=NULL,
                         LyDoTraLai=@GhiChu,UpdatedAt=SYSDATETIME() WHERE Id=@PhieuId;
+                ELSE IF @ActionCode IN(N'KHO_CANCEL',N'KCS_RECREATE_RECEIPT')
+                    UPDATE dbo.DOI_TRA_PHOI_LOI SET UpdatedAt=SYSDATETIME() WHERE Id=@PhieuId;
                 ELSE IF @ActionCode=N'B7_CONFIRM'
                 BEGIN
                     IF NOT EXISTS (SELECT 1 FROM dbo.DOI_TRA_PHOI_LOI_PHOI WHERE PhieuId=@PhieuId)
@@ -2744,6 +2779,20 @@ router.get('/:id', authorizeDoiTraAccess, async (req, res) => {
                 && Number(item.ErpTrangThai) === 0)
             && activeReceipts.every((item) => !item.WarehouseConfirmedAt)
             && (isAdmin(req.user) || hasPermission(req.user, 'XAC_NHAN_KHO_SXBT'));
+        const canCancelWarehouse = workflowVersion >= 6
+            && Boolean(phieu.KcsCompletedAt)
+            && phieu.TrangThai !== 'DA_HUY'
+            && activeReceipts.length > 0
+            && activeReceipts.every((item) => Number(item.TonTai) === 1
+                && Number(item.ErpTrangThai) !== 5)
+            && (isAdmin(req.user) || hasPermission(req.user, 'XAC_NHAN_KHO_SXBT'));
+        const canRecreateReceipt = workflowVersion >= 6
+            && Boolean(phieu.KcsCompletedAt)
+            && phieu.TrangThai !== 'DA_HUY'
+            && activeReceipts.length === 0
+            && receiptLinks.some((item) => item.TrangThai === 'CANCELLED')
+            && (isAdmin(req.user) || (hasPermission(req.user, 'THUC_HIEN_KIEM')
+                && Number(phieu.NguoiLapId) === userId));
         const canRecordStockCard = workflowVersion >= 6
             && Boolean(phieu.KcsCompletedAt)
             && phieu.TrangThai !== 'DA_HUY'
@@ -2800,6 +2849,8 @@ router.get('/:id', authorizeDoiTraAccess, async (req, res) => {
                 canSaveDinhMuc: canWorkB7 && returnQuantityEditor,
                 canConfirmDinhMuc: canWorkB7 && returnQuantityEditor,
                 canConfirmWarehouse,
+                canCancelWarehouse,
+                canRecreateReceipt,
                 canRecordStockCard
             }
         }));

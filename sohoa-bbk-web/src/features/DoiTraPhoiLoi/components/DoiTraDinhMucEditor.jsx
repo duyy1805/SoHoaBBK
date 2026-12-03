@@ -16,12 +16,53 @@ import {
 const titleOf = (item) => [item.TenLoaiPhoi, item.SoPhoi && `Số phôi ${item.SoPhoi}`, item.KyHieu]
     .filter(Boolean).join(' — ') || `Phôi #${item.Id}`;
 const defectTitleOf = (item) => [item.MaLoi, item.TenLoi].filter(Boolean).join(' — ') || 'Lỗi chưa có tên';
+const formatPlanDate = (value) => value ? new Date(value).toLocaleDateString('vi-VN') : '';
+const normalizeDepartmentSearchText = (value) => String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .trim();
+const filterDepartmentOptions = (options, { inputValue }) => {
+    const query = normalizeDepartmentSearchText(inputValue);
+    if (!query) return options;
+    return options.filter((option) => normalizeDepartmentSearchText([
+        option.Name,
+        option.UnitName
+    ].filter(Boolean).join(' ')).includes(query));
+};
+const departmentLabelOf = (option, showId = false) => {
+    const label = [option.Name || `Bộ phận #${option.Id}`, option.UnitName]
+        .filter(Boolean).join(' — ');
+    return showId && option.Id ? `${label} · ID ${option.Id}` : label;
+};
 const issuePlanLabel = (item) => [
     [item.ProcessCode, item.ProcessName].filter(Boolean).join(' - '),
-    item.DepartmentName,
-    item.StartDate && new Date(item.StartDate).toLocaleDateString('vi-VN'),
     `KH #${item.Id}`
 ].filter(Boolean).join(' · ');
+const IssuePlanOption = ({ option }) => {
+    const dateRange = [formatPlanDate(option.StartDate), formatPlanDate(option.EndDate)]
+        .filter(Boolean).join(' → ');
+    return <Box sx={{ width: '100%', py: 0.65 }}>
+        <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap" useFlexGap>
+            <Chip size="small" color="primary" label={[option.ProcessCode, option.ProcessName].filter(Boolean).join(' - ') || 'Chưa có quy trình'} />
+            <Chip size="small" variant="outlined" label={`KH #${option.Id}`} />
+        </Stack>
+        <Typography variant="body2" fontWeight={800} sx={{ mt: 0.75, color: 'text.primary' }}>
+            Bộ phận: {option.DepartmentName || 'Chưa xác định'}
+        </Typography>
+        <Typography variant="caption" display="block" color="text.secondary">
+            Đơn vị: {option.UnitName || 'Chưa xác định'}
+        </Typography>
+        <Stack direction="row" spacing={1.5} sx={{ mt: 0.4 }} flexWrap="wrap" useFlexGap>
+            {dateRange && <Typography variant="caption" color="text.secondary">Thời gian: {dateRange}</Typography>}
+            {option.PlanQuantity != null && <Typography variant="caption" color="text.secondary">
+                Sản lượng: {formatDoiTraQuantity(option.PlanQuantity)}
+            </Typography>}
+        </Stack>
+    </Box>;
+};
 const sourceNotePreview = (soPhieu, sourcePlan) => [
     soPhieu && `Đổi trả ${soPhieu}`,
     (sourcePlan?.SourcePlanNo || sourcePlan?.SourcePlanId) && `KH nguồn ${sourcePlan.SourcePlanNo || sourcePlan.SourcePlanId}`,
@@ -111,6 +152,16 @@ export default function DoiTraDinhMucEditor({
     useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
     const complete = useMemo(() => draft.length > 0 && draft.every((item) => Number(item.soLuongDoiTra) > 0), [draft]);
+    const duplicateDepartmentIds = useMemo(() => {
+        const labelCounts = new Map();
+        departments.forEach((option) => {
+            const label = normalizeDepartmentSearchText(departmentLabelOf(option));
+            labelCounts.set(label, (labelCounts.get(label) || 0) + 1);
+        });
+        return new Set(departments
+            .filter((option) => labelCounts.get(normalizeDepartmentSearchText(departmentLabelOf(option))) > 1)
+            .map((option) => Number(option.Id)));
+    }, [departments]);
     const patch = (index, values) => {
         setDraft((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, ...values } : item));
         setDirty(true);
@@ -235,9 +286,14 @@ export default function DoiTraDinhMucEditor({
                         <Autocomplete
                             options={departments}
                             value={selectedDepartment}
+                            filterOptions={filterDepartmentOptions}
+                            filterSelectedOptions
                             isOptionEqualToValue={(option, value) => Number(option.Id) === Number(value.Id)}
-                            getOptionLabel={(option) => [option.Name || `Bộ phận #${option.Id}`, option.UnitName]
-                                .filter(Boolean).join(' — ')}
+                            getOptionKey={(option) => option.Id}
+                            getOptionLabel={(option) => departmentLabelOf(
+                                option,
+                                duplicateDepartmentIds.has(Number(option.Id))
+                            )}
                             onChange={(_, value) => setSelectedDepartment(value)}
                             renderInput={(params) => <TextField {...params} required label="Bộ phận nhận lệnh cấp bù" />}
                         />
@@ -245,10 +301,45 @@ export default function DoiTraDinhMucEditor({
                             options={productionPlans}
                             value={selectedPlan}
                             isOptionEqualToValue={(option, value) => Number(option.Id) === Number(value.Id)}
+                            getOptionKey={(option) => option.Id}
                             getOptionLabel={issuePlanLabel}
                             onChange={(_, value) => setSelectedPlan(value)}
+                            renderOption={(props, option) => {
+                                const { key, ...optionProps } = props;
+                                return <Box component="li" key={key} {...optionProps} sx={{
+                                    mx: 0.5, mb: 0.5, px: 1.25, borderRadius: 1.5, border: 1,
+                                    borderColor: 'transparent', alignItems: 'flex-start',
+                                    '&:hover': { bgcolor: 'action.hover', borderColor: 'divider' },
+                                    '&[aria-selected="true"]': { bgcolor: 'action.selected', borderColor: 'primary.light' }
+                                }}><IssuePlanOption option={option} /></Box>;
+                            }}
                             renderInput={(params) => <TextField {...params} required label="Kế hoạch nhận lệnh xuất bổ sung" />}
+                            slotProps={{
+                                paper: { sx: { mt: 1, borderRadius: 2, boxShadow: 8 } },
+                                listbox: { sx: { p: 0.75, maxHeight: 420 } }
+                            }}
                         />}
+                        {issueMode === 'SUPPLEMENT' && selectedPlan && <Box sx={{
+                            p: 1.5, borderRadius: 2, border: 1, borderColor: 'primary.light', bgcolor: '#f8faff'
+                        }}>
+                            <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1}>
+                                <Typography variant="subtitle2" fontWeight={900}>Kế hoạch đã chọn</Typography>
+                                <Chip size="small" color="primary" variant="outlined" label={`KH #${selectedPlan.Id}`} />
+                            </Stack>
+                            <Typography variant="body2" fontWeight={800} sx={{ mt: 1 }}>
+                                {[selectedPlan.ProcessCode, selectedPlan.ProcessName].filter(Boolean).join(' - ') || 'Chưa có quy trình'}
+                            </Typography>
+                            <Typography variant="body2" sx={{ mt: 0.5 }}>
+                                <strong>Bộ phận:</strong> {selectedPlan.DepartmentName || 'Chưa xác định'}
+                            </Typography>
+                            <Typography variant="body2" color="text.secondary">
+                                <strong>Đơn vị:</strong> {selectedPlan.UnitName || 'Chưa xác định'}
+                            </Typography>
+                            <Typography variant="caption" display="block" color="text.secondary" sx={{ mt: 0.5 }}>
+                                {[formatPlanDate(selectedPlan.StartDate), formatPlanDate(selectedPlan.EndDate)].filter(Boolean).join(' → ') || 'Chưa có thời gian'}
+                                {selectedPlan.PlanQuantity != null ? ` · Sản lượng ${formatDoiTraQuantity(selectedPlan.PlanQuantity)}` : ''}
+                            </Typography>
+                        </Box>}
                         <Box sx={{ p: 1.25, borderRadius: 1.5, bgcolor: '#f8fafc', border: 1, borderColor: 'divider' }}>
                             <Typography variant="caption" color="text.secondary">Ghi chú LXVT từ kế hoạch nguồn KCS</Typography>
                             <Typography variant="body2" fontWeight={700}>{sourceNotePreview(phieu.SoPhieu, sourcePlan) || '---'}</Typography>

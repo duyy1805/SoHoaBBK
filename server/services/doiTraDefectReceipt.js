@@ -264,6 +264,37 @@ const cancelDraftDefectReceipt = async (executor, { phieuId, userId, reason }) =
     return result;
 };
 
+const cancelDefectReceiptByWarehouse = async (executor, { phieuId, userId, reason }) => {
+    const result = await requestFor(executor)
+        .input('PhieuId', sql.Int, phieuId)
+        .input('UserId', sql.Int, userId)
+        .input('Reason', sql.NVarChar(1000), reason)
+        .query(`
+            IF NOT EXISTS(SELECT 1 FROM dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP
+                WHERE PhieuId=@PhieuId AND TrangThai=N'ACTIVE')
+                THROW 52434,N'Không tìm thấy phiếu nhập BTP lỗi đang hiệu lực để hủy.',1;
+            IF EXISTS(SELECT 1
+                FROM dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP linkRow WITH(UPDLOCK,HOLDLOCK)
+                JOIN TAG_QTKD.dbo.PhieuNhapBTP receipt WITH(UPDLOCK,HOLDLOCK)
+                  ON receipt.ID_PhieuNhapBTP=linkRow.SourcePhieuNhapBtpId
+                WHERE linkRow.PhieuId=@PhieuId AND linkRow.TrangThai=N'ACTIVE'
+                  AND (receipt.TrangThai=5 OR receipt.TonTai<>1))
+                THROW 52435,N'Phiếu nhập BTP lỗi đã ghi thẻ kho hoặc không còn hiệu lực nên không thể hủy.',1;
+
+            UPDATE receipt SET TonTai=0,Ngay_SuaCuoi=GETDATE()
+            FROM TAG_QTKD.dbo.PhieuNhapBTP receipt
+            JOIN dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP linkRow
+              ON linkRow.SourcePhieuNhapBtpId=receipt.ID_PhieuNhapBTP
+            WHERE linkRow.PhieuId=@PhieuId AND linkRow.TrangThai=N'ACTIVE'
+              AND receipt.TrangThai<>5 AND receipt.TonTai=1;
+            UPDATE dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP
+            SET TrangThai=N'CANCELLED',CancelledBy=@UserId,CancelledAt=SYSDATETIME(),CancelReason=@Reason
+            WHERE PhieuId=@PhieuId AND TrangThai=N'ACTIVE';
+            UPDATE dbo.DOI_TRA_PHOI_LOI SET SoLuongBtpLoi=NULL WHERE Id=@PhieuId;
+        `);
+    return result;
+};
+
 const confirmDefectReceiptByWarehouse = async (executor, { phieuId, userId }) => {
     const result = await requestFor(executor)
         .input('PhieuId', sql.Int, phieuId)
@@ -455,6 +486,7 @@ module.exports = {
     createDoiTraDefectReceipt,
     createDoiTraDefectReceipts,
     cancelDraftDefectReceipt,
+    cancelDefectReceiptByWarehouse,
     confirmDefectReceiptByWarehouse,
     recordDefectReceiptStockCard,
     updateDraftDefectReceiptProcess
