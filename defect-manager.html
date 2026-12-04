@@ -1,0 +1,2707 @@
+<!doctype html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Quản lý danh mục lỗi</title>
+    <style>
+        :root {
+            color-scheme: light;
+            --bg: #f4f7fb;
+            --surface: #ffffff;
+            --surface-soft: #f8fafc;
+            --border: #d8e0ea;
+            --border-strong: #b8c4d4;
+            --text: #172033;
+            --muted: #667085;
+            --primary: #2563eb;
+            --primary-dark: #1d4ed8;
+            --danger: #dc2626;
+            --warning: #d97706;
+            --success: #15803d;
+            --info: #0369a1;
+            --shadow: 0 14px 40px rgba(21, 32, 55, 0.12);
+            font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            color: var(--text);
+            background: var(--bg);
+        }
+
+        button,
+        input,
+        select,
+        textarea {
+            font: inherit;
+        }
+
+        button {
+            border: 0;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        .login-page {
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            background:
+                linear-gradient(135deg, rgba(37, 99, 235, 0.16), transparent 44%),
+                linear-gradient(225deg, rgba(14, 116, 144, 0.14), transparent 42%),
+                #eef4fb;
+        }
+
+        .login-card {
+            width: min(440px, 100%);
+            padding: 32px;
+            background: rgba(255, 255, 255, 0.96);
+            border: 1px solid rgba(216, 224, 234, 0.88);
+            border-radius: 8px;
+            box-shadow: var(--shadow);
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 24px;
+        }
+
+        .brand-mark {
+            width: 46px;
+            height: 46px;
+            display: grid;
+            place-items: center;
+            border-radius: 8px;
+            color: white;
+            background: #1f5fbf;
+            font-weight: 800;
+        }
+
+        .brand h1,
+        .page-title h1 {
+            margin: 0;
+            font-size: 24px;
+            line-height: 1.2;
+        }
+
+        .brand p,
+        .page-title p {
+            margin: 4px 0 0;
+            color: var(--muted);
+            font-size: 14px;
+        }
+
+        .app-shell {
+            min-height: 100vh;
+            padding: 24px;
+        }
+
+        .topbar {
+            max-width: 1480px;
+            margin: 0 auto 18px;
+            display: flex;
+            gap: 16px;
+            align-items: flex-start;
+            justify-content: space-between;
+        }
+
+        .page-title {
+            min-width: 0;
+        }
+
+        .user-panel {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            color: var(--muted);
+            white-space: nowrap;
+        }
+
+        .toolbar {
+            max-width: 1480px;
+            margin: 0 auto 16px;
+            display: grid;
+            grid-template-columns: 1fr auto auto auto auto auto;
+            gap: 12px;
+            align-items: center;
+        }
+
+        .main-card {
+            max-width: 1480px;
+            margin: 0 auto;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            box-shadow: 0 1px 4px rgba(21, 32, 55, 0.04);
+            overflow: hidden;
+        }
+
+        .field {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .field label {
+            color: #344054;
+            font-size: 13px;
+            font-weight: 700;
+        }
+
+        .field input,
+        .field select,
+        .field textarea {
+            width: 100%;
+            min-height: 42px;
+            padding: 9px 11px;
+            color: var(--text);
+            background: white;
+            border: 1px solid var(--border-strong);
+            border-radius: 6px;
+            outline: none;
+        }
+
+        .field textarea {
+            min-height: 82px;
+            resize: vertical;
+        }
+
+        .field input:focus,
+        .field select:focus,
+        .field textarea:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.13);
+        }
+
+        .actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            min-height: 38px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 8px 13px;
+            border-radius: 6px;
+            border: 1px solid transparent;
+            background: white;
+            color: var(--text);
+            cursor: pointer;
+            font-weight: 700;
+            transition: 0.15s ease;
+        }
+
+        .btn:hover {
+            transform: translateY(-1px);
+        }
+
+        .btn:disabled {
+            cursor: not-allowed;
+            opacity: 0.55;
+            transform: none;
+        }
+
+        .btn-primary {
+            color: white;
+            background: var(--primary);
+        }
+
+        .btn-primary:hover {
+            background: var(--primary-dark);
+        }
+
+        .btn-ghost {
+            border-color: var(--border);
+        }
+
+        .btn-danger {
+            color: white;
+            background: var(--danger);
+        }
+
+        .btn-icon {
+            width: 34px;
+            height: 34px;
+            min-height: 34px;
+            padding: 0;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            background: white;
+        }
+
+        .table-wrap {
+            position: relative;
+            overflow: auto;
+        }
+
+        table {
+            width: 100%;
+            min-width: 1320px;
+            border-collapse: collapse;
+        }
+
+        thead th {
+            position: sticky;
+            top: 0;
+            z-index: 1;
+            background: var(--surface-soft);
+            color: #475467;
+            font-size: 13px;
+            font-weight: 800;
+            text-align: left;
+            white-space: nowrap;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .th-filter-toggle {
+            width: 24px;
+            height: 24px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            margin-left: 6px;
+            padding: 0;
+            color: var(--muted);
+            background: transparent;
+            cursor: pointer;
+            border-radius: 5px;
+            font-size: 13px;
+            vertical-align: middle;
+        }
+
+        .th-filter-toggle:hover,
+        .th-filter-toggle.active {
+            color: var(--primary);
+            background: #eaf1ff;
+        }
+
+        .filter-popover {
+            position: fixed;
+            z-index: 1000;
+            width: 240px;
+            padding: 10px;
+            color: var(--text);
+            background: white;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            box-shadow: var(--shadow);
+        }
+
+        .filter-popover label {
+            display: block;
+            margin-bottom: 6px;
+            color: #344054;
+            font-size: 12px;
+            font-weight: 800;
+        }
+
+        .filter-popover input,
+        .filter-popover select {
+            width: 100%;
+            min-height: 36px;
+            padding: 7px 9px;
+            border: 1px solid var(--border-strong);
+            border-radius: 6px;
+            outline: none;
+        }
+
+        .filter-popover-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+            margin-top: 10px;
+        }
+
+        th,
+        td {
+            padding: 11px 12px;
+            border-bottom: 1px solid #edf1f7;
+            vertical-align: middle;
+        }
+
+        tbody tr:hover {
+            background: #f8fbff;
+        }
+
+        .center {
+            text-align: center;
+        }
+
+        .right {
+            text-align: right;
+        }
+
+        .muted {
+            color: var(--muted);
+        }
+
+        .strong {
+            font-weight: 800;
+        }
+
+        .line-clamp {
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+            line-height: 1.35;
+        }
+
+        .chip {
+            display: inline-flex;
+            align-items: center;
+            max-width: 100%;
+            min-height: 24px;
+            padding: 3px 8px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            background: white;
+            font-size: 12px;
+            font-weight: 800;
+            white-space: nowrap;
+        }
+
+        .chip-critical {
+            color: #b42318;
+            background: #fef3f2;
+            border-color: #fecdca;
+        }
+
+        .chip-major {
+            color: #b54708;
+            background: #fffaeb;
+            border-color: #fedf89;
+        }
+
+        .chip-minor {
+            color: #026aa2;
+            background: #f0f9ff;
+            border-color: #b9e6fe;
+        }
+
+        .chip-success {
+            color: #027a48;
+            background: #ecfdf3;
+            border-color: #abefc6;
+        }
+
+        .scope-tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            min-height: 28px;
+        }
+
+        .scope-tag {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            min-height: 26px;
+            padding: 3px 8px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            background: var(--surface-soft);
+            color: var(--text);
+            font-size: 12px;
+            font-weight: 700;
+        }
+
+        .scope-tag button {
+            width: 18px;
+            height: 18px;
+            display: inline-grid;
+            place-items: center;
+            padding: 0;
+            border-radius: 50%;
+            color: var(--muted);
+            background: transparent;
+            cursor: pointer;
+        }
+
+        .scope-tag button:hover {
+            color: var(--danger);
+            background: #fee2e2;
+        }
+
+        .image-thumb {
+            width: 58px;
+            height: 44px;
+            padding: 0;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            overflow: hidden;
+            background: var(--surface-soft);
+            cursor: pointer;
+            position: relative;
+        }
+
+        .image-thumb img {
+            width: 100%;
+            height: 100%;
+            display: block;
+            object-fit: cover;
+        }
+
+        .image-count-badge {
+            position: absolute;
+            right: 2px;
+            bottom: 2px;
+            min-width: 20px;
+            height: 18px;
+            padding: 0 4px;
+            border-radius: 4px;
+            background: rgba(15, 23, 42, 0.84);
+            color: white;
+            font-size: 11px;
+            font-weight: 800;
+            line-height: 18px;
+        }
+
+        .empty-state {
+            padding: 52px 20px;
+            text-align: center;
+            color: var(--muted);
+        }
+
+        .empty-state .icon {
+            font-size: 48px;
+            line-height: 1;
+            margin-bottom: 8px;
+        }
+
+        .loading-cover {
+            position: absolute;
+            inset: 0;
+            z-index: 2;
+            display: grid;
+            place-items: center;
+            background: rgba(255, 255, 255, 0.74);
+        }
+
+        .spinner {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            border: 4px solid #dbeafe;
+            border-top-color: var(--primary);
+            animation: spin 0.8s linear infinite;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        .alert {
+            max-width: 1480px;
+            margin: 0 auto 14px;
+            padding: 12px 14px;
+            border-radius: 6px;
+            border: 1px solid;
+            font-weight: 700;
+        }
+
+        .alert-error {
+            color: #912018;
+            background: #fef3f2;
+            border-color: #fecdca;
+        }
+
+        .alert-success {
+            color: #05603a;
+            background: #ecfdf3;
+            border-color: #abefc6;
+        }
+
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 20;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            background: rgba(15, 23, 42, 0.55);
+        }
+
+        .modal {
+            width: min(920px, 100%);
+            max-height: min(92vh, 900px);
+            display: flex;
+            flex-direction: column;
+            background: white;
+            border-radius: 8px;
+            box-shadow: var(--shadow);
+            overflow: hidden;
+        }
+
+        .modal-small {
+            width: min(640px, 100%);
+        }
+
+        .detail-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 12px;
+        }
+
+        .detail-card {
+            padding: 12px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            background: var(--surface-soft);
+        }
+
+        .detail-card .muted {
+            display: block;
+            margin-bottom: 5px;
+            font-size: 12px;
+        }
+
+        .detail-text {
+            margin-top: 16px;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+
+        .detail-images {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 10px;
+        }
+
+        .modal-header,
+        .modal-footer {
+            padding: 16px 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            background: white;
+        }
+
+        .modal-header {
+            border-bottom: 1px solid var(--border);
+        }
+
+        .modal-footer {
+            border-top: 1px solid var(--border);
+            background: var(--surface-soft);
+        }
+
+        .modal-header h2 {
+            margin: 0;
+            font-size: 20px;
+        }
+
+        .modal-body {
+            padding: 20px;
+            overflow: auto;
+        }
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 16px;
+        }
+
+        .form-grid .span-2 {
+            grid-column: 1 / -1;
+        }
+
+        .image-picker {
+            grid-column: 1 / -1;
+            display: grid;
+            grid-template-columns: 120px 1fr auto;
+            gap: 16px;
+            align-items: center;
+            padding: 16px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            background: var(--surface-soft);
+        }
+
+        .image-preview {
+            min-height: 92px;
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+            gap: 8px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 8px;
+            background: white;
+            color: var(--muted);
+            grid-column: 1 / -1;
+        }
+
+        .image-preview-empty {
+            min-height: 74px;
+            display: grid;
+            place-items: center;
+            border: 1px dashed var(--border);
+            border-radius: 6px;
+            grid-column: 1 / -1;
+        }
+
+        .image-preview-item {
+            position: relative;
+            aspect-ratio: 1 / 1;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            overflow: hidden;
+            background: white;
+        }
+
+        .image-preview-item.is-new {
+            border-style: dashed;
+            border-color: var(--primary);
+        }
+
+        .image-preview-item img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
+
+        .image-preview-label {
+            position: absolute;
+            left: 4px;
+            bottom: 4px;
+            padding: 2px 5px;
+            border-radius: 4px;
+            background: var(--primary);
+            color: white;
+            font-size: 10px;
+            font-weight: 800;
+        }
+
+        .image-preview-label.is-new {
+            background: var(--success);
+        }
+
+        .image-preview-remove {
+            position: absolute;
+            top: 3px;
+            right: 3px;
+            width: 22px;
+            height: 22px;
+            border: 0;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.92);
+            color: var(--danger);
+            font-weight: 800;
+            cursor: pointer;
+        }
+
+        .preview-large img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            display: block;
+        }
+
+        .preview-large {
+            min-height: 280px;
+            max-height: 560px;
+            display: grid;
+            place-items: center;
+            background: var(--surface-soft);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            overflow: hidden;
+        }
+
+        .preview-gallery {
+            display: grid;
+            grid-template-columns: 44px minmax(0, 1fr) 44px;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .preview-nav {
+            width: 44px;
+            height: 44px;
+            border: 1px solid var(--border);
+            border-radius: 50%;
+            background: white;
+            color: var(--primary);
+            font-size: 32px;
+            line-height: 1;
+            cursor: pointer;
+            box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08);
+        }
+
+        .preview-nav:disabled {
+            opacity: 0.35;
+            cursor: default;
+        }
+
+        .preview-counter {
+            margin-top: 10px;
+            text-align: center;
+            color: var(--muted);
+            font-weight: 700;
+        }
+
+        .import-file {
+            padding: 14px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            background: var(--surface-soft);
+        }
+
+        .import-summary {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 10px;
+            margin-top: 10px;
+            font-size: 13px;
+        }
+
+        .import-summary div {
+            padding: 10px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            background: white;
+        }
+
+        .import-errors table {
+            min-width: 0;
+        }
+
+        .import-errors {
+            max-height: 320px;
+            overflow: auto;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+        }
+
+        @media (max-width: 840px) {
+            .app-shell {
+                padding: 16px;
+            }
+
+            .topbar,
+            .toolbar {
+                grid-template-columns: 1fr;
+                flex-direction: column;
+                align-items: stretch;
+            }
+
+            .toolbar {
+                display: flex;
+            }
+
+            .user-panel {
+                justify-content: space-between;
+                white-space: normal;
+            }
+
+            .form-grid,
+            .image-picker,
+            .import-summary,
+            .detail-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .form-grid .span-2 {
+                grid-column: auto;
+            }
+        }
+    </style>
+</head>
+<body>
+    <main id="loginPage" class="login-page hidden">
+        <section class="login-card">
+            <div class="brand">
+                <div class="brand-mark">KCS</div>
+                <div>
+                    <h1>Quản lý danh mục lỗi</h1>
+                    <p>Đăng nhập để truy cập dữ liệu từ hệ thống.</p>
+                </div>
+            </div>
+
+            <div id="loginAlert" class="alert alert-error hidden"></div>
+
+            <form id="loginForm">
+                <div class="field">
+                    <label for="username">Tên đăng nhập</label>
+                    <input id="username" name="username" autocomplete="username" required>
+                </div>
+
+                <div class="field" style="margin-top: 14px;">
+                    <label for="password">Mật khẩu</label>
+                    <input id="password" name="password" type="password" autocomplete="current-password" required>
+                </div>
+
+                <button id="loginButton" class="btn btn-primary" type="submit" style="width: 100%; margin-top: 20px;">
+                    Đăng nhập
+                </button>
+            </form>
+        </section>
+    </main>
+
+    <main id="appPage" class="app-shell hidden">
+        <header class="topbar">
+            <div class="page-title">
+                <h1>Danh mục lỗi dùng chung</h1>
+                <p>Quản lý mã lỗi, phân loại, phạm vi áp dụng và ảnh minh họa.</p>
+            </div>
+            <div class="user-panel">
+                <span id="currentUser" class="muted"></span>
+                <button id="logoutButton" class="btn btn-ghost" type="button">Đăng xuất</button>
+            </div>
+        </header>
+
+        <div id="appAlert" class="alert hidden"></div>
+
+        <section class="toolbar">
+            <div class="field">
+                <label for="keyword">Tìm lỗi</label>
+                <input id="keyword" type="search" placeholder="Nhập mã lỗi, tên lỗi, mô tả, phạm vi, thị trường...">
+            </div>
+            <button id="reloadButton" class="btn btn-ghost" type="button">Tải lại</button>
+            <button id="catalogButton" class="btn btn-primary" type="button">Danh mục đã duyệt</button>
+            <button id="mineButton" class="btn btn-ghost" type="button">Theo dõi lỗi của tôi</button>
+            <button id="waitingB7Button" class="btn btn-ghost hidden" type="button">Chờ B7 bổ sung</button>
+            <button id="pendingButton" class="btn btn-ghost hidden" type="button">Chờ TP B7 duyệt</button>
+            <button id="batchApproveButton" class="btn btn-ghost hidden" type="button" disabled>Duyệt đã chọn (0)</button>
+            <button id="clearFiltersButton" class="btn btn-ghost" type="button">Xóa lọc</button>
+            <button id="downloadTemplateButton" class="btn btn-ghost" type="button">Tải file mẫu</button>
+            <button id="importButton" class="btn btn-ghost" type="button">Import Excel</button>
+            <button id="createButton" class="btn btn-primary" type="button">Báo lỗi mới</button>
+        </section>
+
+        <section class="main-card">
+            <div class="table-wrap">
+                <div id="loadingCover" class="loading-cover hidden">
+                    <div class="spinner" aria-label="Đang tải"></div>
+                </div>
+                <table>
+                    <thead>
+                        <tr>
+                            <th class="center" style="width: 48px;"><input id="selectAllPending" type="checkbox" class="hidden" aria-label="Chọn tất cả đề xuất đang hiển thị"></th>
+                            <th style="width: 76px;">STT</th>
+                            <th style="width: 130px;">
+                                Mã lỗi <button class="th-filter-toggle" type="button" data-toggle-filter="MaLoi" aria-label="Lọc mã lỗi">⌕</button>
+                            </th>
+                            <th style="width: 310px;">
+                                Tên / mô tả lỗi <button class="th-filter-toggle" type="button" data-toggle-filter="TenLoi" aria-label="Lọc tên lỗi">⌕</button>
+                            </th>
+                            <th style="width: 120px;">
+                                Phân loại <button class="th-filter-toggle" type="button" data-toggle-filter="DefectType" aria-label="Lọc phân loại">⌕</button>
+                            </th>
+                            <th class="center" style="width: 90px;">
+                                Loại <button class="th-filter-toggle" type="button" data-toggle-filter="LoaiLoiSXBT" aria-label="Lọc loại">⌕</button>
+                            </th>
+                            <th style="width: 170px;">
+                                Sản phẩm <button class="th-filter-toggle" type="button" data-toggle-filter="TenSanPham" aria-label="Lọc sản phẩm">⌕</button>
+                            </th>
+                            <th style="width: 140px;">
+                                Chủng loại <button class="th-filter-toggle" type="button" data-toggle-filter="ChungLoai" aria-label="Lọc chủng loại">⌕</button>
+                            </th>
+                            <th style="width: 190px;">
+                                Phạm vi <button class="th-filter-toggle" type="button" data-toggle-filter="PhamViApDung" aria-label="Lọc phạm vi">⌕</button>
+                            </th>
+                            <th style="width: 190px;">
+                                Phương án xử lý <button class="th-filter-toggle" type="button" data-toggle-filter="PhuongAnXuLy" aria-label="Lọc phương án xử lý">⌕</button>
+                            </th>
+                            <th style="width: 130px;">
+                                Thị trường <button class="th-filter-toggle" type="button" data-toggle-filter="ThiTruong" aria-label="Lọc thị trường">⌕</button>
+                            </th>
+                            <th class="center" style="width: 110px;">Ảnh</th>
+                            <th class="center" style="width: 130px;">
+                                Trạng thái <button class="th-filter-toggle" type="button" data-toggle-filter="TrangThai" aria-label="Lọc trạng thái">⌕</button>
+                            </th>
+                            <th class="right" style="width: 110px;">Thao tác</th>
+                        </tr>
+                    </thead>
+                    <tbody id="defectTableBody"></tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <section id="defectModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+        <form id="defectForm" class="modal">
+            <div class="modal-header">
+                <h2 id="modalTitle">Thêm mã lỗi mới</h2>
+                <button class="btn btn-icon" type="button" data-close-modal aria-label="Đóng">×</button>
+            </div>
+
+            <div class="modal-body">
+                <div class="form-grid">
+                    <div class="field">
+                        <label for="MaLoi">Mã lỗi</label>
+                        <input id="MaLoi" name="MaLoi" readonly placeholder="Tự sinh khi duyệt">
+                    </div>
+
+                    <div class="field">
+                        <label for="ThuTu">Thứ tự</label>
+                        <input id="ThuTu" name="ThuTu" type="number" min="0">
+                    </div>
+
+                    <div class="field span-2">
+                        <label for="TenLoi">Tên lỗi *</label>
+                        <textarea id="TenLoi" name="TenLoi" required placeholder="Ví dụ: Thùng móp méo, Vải không đạt yêu cầu..."></textarea>
+                    </div>
+
+                    <div class="field span-2">
+                        <label for="MoTa">Mô tả chi tiết *</label>
+                        <textarea id="MoTa" name="MoTa" required></textarea>
+                    </div>
+
+                    <div class="field span-2">
+                        <label for="GhiChu">Ghi chú / Lưu ý</label>
+                        <input id="GhiChu" name="GhiChu">
+                    </div>
+
+                    <div class="field span-2">
+                        <label for="PhuongAnXuLy">Phương án xử lý</label>
+                        <textarea id="PhuongAnXuLy" name="PhuongAnXuLy" placeholder="Ví dụ: Sửa lại, loại bỏ, trả NCC, phân loại lại..."></textarea>
+                    </div>
+
+                    <div class="field">
+                        <label for="LoaiLoiSXBT">Loại B/C</label>
+                        <select id="LoaiLoiSXBT" name="LoaiLoiSXBT">
+                            <option value="">Chưa phân loại</option>
+                            <option value="B">B</option>
+                            <option value="C">C</option>
+                        </select>
+                    </div>
+
+                    <div class="field">
+                        <label for="DefectType">Phân loại độ nghiêm trọng</label>
+                        <select id="DefectType" name="DefectType"></select>
+                    </div>
+
+                    <div class="field">
+                        <label for="MaNhomLoi">Mã nhóm lỗi</label>
+                        <select id="MaNhomLoi" name="MaNhomLoi">
+                            <option value="">Chưa xác định</option>
+                            <option value="L01">L01</option>
+                            <option value="L02">L02</option>
+                            <option value="L03">L03</option>
+                            <option value="L04">L04</option>
+                            <option value="L05">L05</option>
+                        </select>
+                    </div>
+
+                    <div class="field">
+                        <label for="TenSanPham">Tên sản phẩm</label>
+                        <input id="TenSanPham" name="TenSanPham">
+                    </div>
+
+                    <div class="field span-2">
+                        <label for="ChungLoai">Chủng loại</label>
+                        <input id="ChungLoai" name="ChungLoai">
+                    </div>
+
+                    <div class="field">
+                        <label for="PhamViApDung">Phạm vi áp dụng</label>
+                        <input id="PhamViApDung" name="PhamViApDung" type="hidden">
+                        <select id="PhamViApDungSelect">
+                            <option value="">Chọn phạm vi...</option>
+                            <option value="Kiểm đầu vào">Kiểm đầu vào</option>
+                            <option value="Kiểm công đoạn">Kiểm công đoạn</option>
+                            <option value="Kiểm hoàn chỉnh">Kiểm hoàn chỉnh</option>
+                        </select>
+                        <div id="PhamViApDungTags" class="scope-tags"></div>
+                    </div>
+
+                    <div class="field">
+                        <label for="ThiTruong">Thị trường</label>
+                        <input id="ThiTruong" name="ThiTruong">
+                    </div>
+
+                    <div class="image-picker">
+                        <div id="imagePreviewBox" class="image-preview">Ảnh lỗi</div>
+                        <div>
+                            <div class="strong">Ảnh lỗi</div>
+                            <p id="imageHelp" class="muted" style="margin: 6px 0 0;">
+                                Chọn ảnh từ máy. Hệ thống sẽ nén ảnh và lưu đường dẫn vào dữ liệu lỗi.
+                            </p>
+                        </div>
+                        <div class="actions">
+                            <label class="btn btn-ghost" for="ImageFile">Chọn ảnh</label>
+                            <input id="ImageFile" name="ImageFile" type="file" accept="image/*" multiple class="hidden">
+                            <button id="removeImageButton" class="btn btn-ghost" type="button">Xóa tất cả</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button class="btn btn-ghost" type="button" data-close-modal>Hủy bỏ</button>
+                <button id="saveButton" class="btn btn-primary" type="submit">Lưu dữ liệu</button>
+            </div>
+        </form>
+    </section>
+
+    <section id="detailModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
+        <div class="modal">
+            <div class="modal-header">
+                <h2 id="detailTitle">Chi tiết lỗi</h2>
+                <button class="btn btn-icon" type="button" data-close-detail aria-label="Đóng">×</button>
+            </div>
+            <div id="detailContent" class="modal-body"></div>
+            <div class="modal-footer">
+                <button class="btn btn-ghost" type="button" data-close-detail>Đóng</button>
+            </div>
+        </div>
+    </section>
+
+    <section id="importModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="importTitle">
+        <div class="modal modal-small">
+            <div class="modal-header">
+                <h2 id="importTitle">Import danh mục lỗi từ Excel</h2>
+                <button class="btn btn-icon" type="button" data-close-import aria-label="Đóng">×</button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-success" style="margin: 0 0 16px; max-width: none;">
+                    File .xlsx cần có sheet <strong>DanhMucLoi</strong>. Cột bắt buộc: <strong>MaLoi</strong>, <strong>TenLoi</strong>. Cột <strong>Anh</strong> dùng để chèn ảnh trực tiếp vào ô cùng dòng.
+                </div>
+
+                <div class="actions" style="margin-bottom: 16px;">
+                    <button id="downloadTemplateInModalButton" class="btn btn-ghost" type="button">Tải file mẫu</button>
+                    <label class="btn btn-primary" for="ImportFile">Chọn file .xlsx</label>
+                    <input id="ImportFile" type="file" accept=".xlsx" class="hidden">
+                </div>
+
+                <div id="importFileInfo" class="import-file hidden"></div>
+                <div id="importResult" style="margin-top: 16px;"></div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-ghost" type="button" data-close-import>Đóng</button>
+                <button id="startImportButton" class="btn btn-primary" type="button" disabled>Import</button>
+            </div>
+        </div>
+    </section>
+
+    <section id="previewModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="previewTitle">
+        <div class="modal modal-small">
+            <div class="modal-header">
+                <h2 id="previewTitle">Ảnh lỗi</h2>
+                <button class="btn btn-icon" type="button" data-close-preview aria-label="Đóng">×</button>
+            </div>
+            <div class="modal-body">
+                <div class="preview-gallery">
+                    <button id="previewPrevButton" class="preview-nav" type="button" aria-label="Ảnh trước">‹</button>
+                    <div id="previewImageBox" class="preview-large"></div>
+                    <button id="previewNextButton" class="preview-nav" type="button" aria-label="Ảnh sau">›</button>
+                </div>
+                <div id="previewCounter" class="preview-counter"></div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-ghost" type="button" data-close-preview>Đóng</button>
+            </div>
+        </div>
+    </section>
+
+    <div id="filterPopover" class="filter-popover hidden"></div>
+
+    <script>
+        const API_BASE = "https://z76api.z76.vn/api";
+        const ASSET_BASE = API_BASE.replace(/\/api\/?$/, "");
+        const MAX_DEFECT_IMAGES = 10;
+
+        const emptyForm = {
+            Id: null,
+            RequestId: null,
+            RequestRowVersion: null,
+            IsRequest: false,
+            TenLoi: "",
+            MaLoi: "",
+            DefectType: "",
+            MoTa: "",
+            GhiChu: "",
+            PhuongAnXuLy: "",
+            MaNhomLoi: "",
+            LoaiLoiSXBT: "",
+            TenSanPham: "",
+            ChungLoai: "",
+            PhamViApDung: "",
+            ThiTruong: "",
+            ImageUrl: "",
+            ImageUrls: [],
+            ThuTu: "",
+            TrangThai: true
+        };
+
+        const state = {
+            defects: [],
+            capabilities: {},
+            filtered: [],
+            keyword: "",
+            filters: {
+                MaLoi: "",
+                TenLoi: "",
+                DefectType: "",
+                LoaiLoiSXBT: "",
+                TenSanPham: "",
+                ChungLoai: "",
+                PhamViApDung: "",
+                PhuongAnXuLy: "",
+                ThiTruong: "",
+                TrangThai: ""
+            },
+            form: { ...emptyForm },
+            formMode: "create",
+            imageFiles: [],
+            imagePreviewUrls: [],
+            previewUrls: [],
+            previewIndex: 0,
+            loading: false,
+            importFile: null,
+            importing: false,
+            selectedRequestIds: new Set(),
+            filterOptions: {
+                TenSanPham: [],
+                ChungLoai: [],
+                PhamViApDung: [],
+                ThiTruong: []
+            },
+            activeFilterField: "",
+            view: "catalog"
+        };
+
+        const els = {
+            loginPage: document.getElementById("loginPage"),
+            appPage: document.getElementById("appPage"),
+            loginForm: document.getElementById("loginForm"),
+            loginAlert: document.getElementById("loginAlert"),
+            loginButton: document.getElementById("loginButton"),
+            currentUser: document.getElementById("currentUser"),
+            logoutButton: document.getElementById("logoutButton"),
+            appAlert: document.getElementById("appAlert"),
+            keyword: document.getElementById("keyword"),
+            reloadButton: document.getElementById("reloadButton"),
+            catalogButton: document.getElementById("catalogButton"),
+            mineButton: document.getElementById("mineButton"),
+            waitingB7Button: document.getElementById("waitingB7Button"),
+            pendingButton: document.getElementById("pendingButton"),
+            batchApproveButton: document.getElementById("batchApproveButton"),
+            selectAllPending: document.getElementById("selectAllPending"),
+            downloadTemplateButton: document.getElementById("downloadTemplateButton"),
+            importButton: document.getElementById("importButton"),
+            createButton: document.getElementById("createButton"),
+            clearFiltersButton: document.getElementById("clearFiltersButton"),
+            filterPopover: document.getElementById("filterPopover"),
+            loadingCover: document.getElementById("loadingCover"),
+            defectTableBody: document.getElementById("defectTableBody"),
+            defectModal: document.getElementById("defectModal"),
+            defectForm: document.getElementById("defectForm"),
+            modalTitle: document.getElementById("modalTitle"),
+            detailModal: document.getElementById("detailModal"),
+            detailContent: document.getElementById("detailContent"),
+            saveButton: document.getElementById("saveButton"),
+            imageFile: document.getElementById("ImageFile"),
+            imagePreviewBox: document.getElementById("imagePreviewBox"),
+            imageHelp: document.getElementById("imageHelp"),
+            removeImageButton: document.getElementById("removeImageButton"),
+            importModal: document.getElementById("importModal"),
+            importFile: document.getElementById("ImportFile"),
+            importFileInfo: document.getElementById("importFileInfo"),
+            importResult: document.getElementById("importResult"),
+            startImportButton: document.getElementById("startImportButton"),
+            downloadTemplateInModalButton: document.getElementById("downloadTemplateInModalButton"),
+            previewModal: document.getElementById("previewModal"),
+            previewImageBox: document.getElementById("previewImageBox"),
+            previewPrevButton: document.getElementById("previewPrevButton"),
+            previewNextButton: document.getElementById("previewNextButton"),
+            previewCounter: document.getElementById("previewCounter")
+        };
+
+        function getToken() {
+            return localStorage.getItem("defectManagerToken") || localStorage.getItem("token") || "";
+        }
+
+        function setToken(token) {
+            localStorage.setItem("defectManagerToken", token);
+            localStorage.setItem("token", token);
+        }
+
+        function getUser() {
+            const userValue = localStorage.getItem("defectManagerUser") || localStorage.getItem("user");
+            if (!userValue) return null;
+            try {
+                return JSON.parse(userValue);
+            } catch {
+                return null;
+            }
+        }
+
+        function setUser(user) {
+            localStorage.setItem("defectManagerUser", JSON.stringify(user || {}));
+            localStorage.setItem("user", JSON.stringify(user || {}));
+        }
+
+        function clearAuth() {
+            localStorage.removeItem("defectManagerToken");
+            localStorage.removeItem("defectManagerUser");
+            localStorage.removeItem("token");
+            localStorage.removeItem("user");
+        }
+
+        function isTokenExpired(token) {
+            if (!token) return true;
+            try {
+                const payload = JSON.parse(atob(token.split(".")[1]));
+                return !payload.exp || payload.exp < Date.now() / 1000;
+            } catch {
+                return true;
+            }
+        }
+
+        function showLogin() {
+            els.loginPage.classList.remove("hidden");
+            els.appPage.classList.add("hidden");
+        }
+
+        function showApp() {
+            const user = getUser();
+            els.currentUser.textContent = user?.fullName || user?.username || "Đã đăng nhập";
+            els.loginPage.classList.add("hidden");
+            els.appPage.classList.remove("hidden");
+        }
+
+        function showAlert(message, type = "error") {
+            els.appAlert.textContent = message;
+            els.appAlert.className = `alert alert-${type}`;
+            els.appAlert.classList.remove("hidden");
+            window.clearTimeout(showAlert.timer);
+            showAlert.timer = window.setTimeout(() => {
+                els.appAlert.classList.add("hidden");
+            }, 6500);
+        }
+
+        function showLoginAlert(message) {
+            els.loginAlert.textContent = message;
+            els.loginAlert.classList.remove("hidden");
+        }
+
+        function setLoading(value) {
+            state.loading = value;
+            els.loadingCover.classList.toggle("hidden", !value);
+            els.reloadButton.disabled = value;
+        }
+
+        function getAssetUrl(url) {
+            if (!url) return "";
+            if (/^https?:\/\//i.test(url)) return url;
+            return `${ASSET_BASE}${url.startsWith("/") ? url : `/${url}`}`;
+        }
+
+        function parseImageUrls(value) {
+            if (!value) return [];
+            if (Array.isArray(value)) return value.filter(Boolean);
+            if (typeof value !== "string") return [];
+
+            try {
+                const parsed = JSON.parse(value);
+                return Array.isArray(parsed) ? parsed.filter(Boolean) : [parsed].filter(Boolean);
+            } catch {
+                return [value].filter(Boolean);
+            }
+        }
+
+        function getDefectImageUrls(row) {
+            const urls = [
+                ...parseImageUrls(row?.ImageUrls),
+                ...parseImageUrls(row?.ImageUrl)
+            ].filter(Boolean);
+            return [...new Set(urls)];
+        }
+
+        function parsePreviewList(value) {
+            try {
+                return parseImageUrls(JSON.parse(value || "[]"));
+            } catch {
+                return [];
+            }
+        }
+
+        function escapeHtml(value) {
+            return String(value ?? "")
+                .replaceAll("&", "&amp;")
+                .replaceAll("<", "&lt;")
+                .replaceAll(">", "&gt;")
+                .replaceAll('"', "&quot;")
+                .replaceAll("'", "&#039;");
+        }
+
+        function escapeAttr(value) {
+            return escapeHtml(value);
+        }
+
+        function splitPhamViApDung(value) {
+            if (Array.isArray(value)) return value.filter(Boolean);
+            return String(value || "")
+                .split(",")
+                .map((item) => item.trim())
+                .filter(Boolean);
+        }
+
+        function joinPhamViApDung(value) {
+            return splitPhamViApDung(value).join(", ");
+        }
+
+        function renderPhamViApDungTags() {
+            const tagWrap = document.getElementById("PhamViApDungTags");
+            const hiddenInput = document.getElementById("PhamViApDung");
+            if (!tagWrap || !hiddenInput) return;
+
+            const selectedValues = splitPhamViApDung(state.form.PhamViApDung);
+            hiddenInput.value = joinPhamViApDung(selectedValues);
+            tagWrap.innerHTML = selectedValues.length
+                ? selectedValues.map((value) => `
+                    <span class="scope-tag">
+                        ${escapeHtml(value)}
+                        <button type="button" data-remove-scope="${escapeHtml(value)}" aria-label="Bỏ ${escapeHtml(value)}">×</button>
+                    </span>
+                `).join("")
+                : `<span class="muted" style="font-size: 12px;">Chưa chọn phạm vi</span>`;
+        }
+
+        function addPhamViApDung(value) {
+            const selectedValues = splitPhamViApDung(state.form.PhamViApDung);
+            if (value && !selectedValues.includes(value)) {
+                selectedValues.push(value);
+                state.form.PhamViApDung = joinPhamViApDung(selectedValues);
+            }
+            renderPhamViApDungTags();
+        }
+
+        function removePhamViApDung(value) {
+            state.form.PhamViApDung = joinPhamViApDung(
+                splitPhamViApDung(state.form.PhamViApDung).filter((item) => item !== value)
+            );
+            renderPhamViApDungTags();
+        }
+
+        async function apiFetch(path, options = {}) {
+            const headers = {
+                ...(options.headers || {})
+            };
+
+            if (!(options.body instanceof FormData)) {
+                headers["Content-Type"] = "application/json";
+            }
+
+            const token = getToken();
+            if (token) {
+                headers.Authorization = `Bearer ${token}`;
+            }
+
+            const response = await fetch(`${API_BASE}${path}`, {
+                ...options,
+                headers
+            });
+
+            const contentType = response.headers.get("content-type") || "";
+            const data = contentType.includes("application/json") ? await response.json() : await response.text();
+
+            if (!response.ok) {
+                if (response.status === 401) {
+                    clearAuth();
+                    showLogin();
+                    throw new Error("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
+                }
+
+                if (response.status === 403) {
+                    throw new Error(data?.message || "Tài khoản không có quyền thực hiện thao tác này.");
+                }
+
+                const error = new Error(data?.message || data || "Có lỗi xảy ra khi gọi API.");
+                error.data = data;
+                throw error;
+            }
+
+            return data;
+        }
+
+        async function downloadBlob(path, fileName) {
+            const headers = {};
+            const token = getToken();
+            if (token) {
+                headers.Authorization = `Bearer ${token}`;
+            }
+
+            const response = await fetch(`${API_BASE}${path}`, { headers });
+            if (!response.ok) {
+                const data = await response.json().catch(() => ({}));
+                throw new Error(data?.message || "Không tải được file.");
+            }
+
+            const blob = await response.blob();
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = fileName;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            URL.revokeObjectURL(url);
+        }
+
+        async function login(username, password) {
+            const response = await fetch(`${API_BASE}/auth/login`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ username, password })
+            });
+
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                throw new Error(data?.message || "Tên đăng nhập hoặc mật khẩu không đúng.");
+            }
+
+            if (!data.token) {
+                throw new Error("API đăng nhập không trả về token.");
+            }
+
+            setToken(data.token);
+            setUser(data.user);
+            return data;
+        }
+
+        async function loadDefects(options = {}) {
+            if (!options.background) setLoading(true);
+            try {
+                const result = await apiFetch("/lookup/defect-management");
+                state.capabilities = result.capabilities || {};
+                els.waitingB7Button.classList.toggle("hidden", !state.capabilities.canPrepare);
+                els.pendingButton.classList.toggle("hidden", !state.capabilities.canApprove);
+                els.batchApproveButton.classList.toggle("hidden", !state.capabilities.canApprove);
+                els.downloadTemplateButton.classList.toggle("hidden", !state.capabilities.canImport);
+                els.importButton.classList.toggle("hidden", !state.capabilities.canImport);
+                const requests = (result.requests || [])
+                    .map((request) => ({
+                        ...(request.ProposedData || {}),
+                        RequestId: request.Id,
+                        RequestRowVersion: request.RowVersion,
+                        IsRequest: true,
+                        ApprovalStatus: request.Status,
+                        CreatedBy: request.CreatedBy,
+                        CreatedByName: request.CreatedByName,
+                        CreatedAt: request.CreatedAt,
+                        SubmittedAt: request.SubmittedAt || request.CreatedAt,
+                        ReviewedByName: request.ReviewedByName,
+                        ReviewedAt: request.ReviewedAt,
+                        B7PreparedByName: request.B7PreparedByName,
+                        B7PreparedAt: request.B7PreparedAt,
+                        TbpB7ApprovedByName: request.TbpB7ApprovedByName,
+                        TbpB7ApprovedAt: request.TbpB7ApprovedAt,
+                        ReviewNote: request.ReviewNote,
+                        DefectId: request.DefectId,
+                        RequestType: request.RequestType,
+                        ManagementKey: `request-${request.Id}`
+                    }));
+                const defects = (result.defects || [])
+                    .map((defect) => ({ ...defect, ApprovalStatus: "APPROVED", ManagementKey: `defect-${defect.Id}` }));
+                state.defects = [...requests, ...defects];
+                state.selectedRequestIds.clear();
+                renderFilterOptions();
+                applyFilter();
+                if (options.showSuccess) {
+                    showAlert("Đã tải danh mục lỗi.", "success");
+                }
+            } catch (error) {
+                showAlert(error.message);
+            } finally {
+                if (!options.background) setLoading(false);
+            }
+        }
+
+        function refreshLocalView() {
+            renderFilterOptions();
+            applyFilter();
+        }
+
+        function updateBatchControls() {
+            const visiblePendingIds = state.filtered
+                .filter((item) => item.IsRequest && item.ApprovalStatus === "PENDING")
+                .map((item) => Number(item.RequestId));
+            const selectedCount = state.selectedRequestIds.size;
+            els.batchApproveButton.disabled = selectedCount === 0;
+            els.batchApproveButton.textContent = `Duyệt đã chọn (${selectedCount})`;
+            els.selectAllPending.classList.toggle("hidden", state.view !== "pending" || !visiblePendingIds.length);
+            els.selectAllPending.checked = visiblePendingIds.length > 0 && visiblePendingIds.every((id) => state.selectedRequestIds.has(id));
+            els.selectAllPending.indeterminate = visiblePendingIds.some((id) => state.selectedRequestIds.has(id)) && !els.selectAllPending.checked;
+        }
+
+        function upsertLocalRequest(request, payload, base = {}) {
+            if (!request?.Id) return;
+            const currentUser = getUser() || {};
+            const existingIndex = state.defects.findIndex((item) => item.IsRequest && Number(item.RequestId) === Number(request.Id));
+            const existing = existingIndex >= 0 ? state.defects[existingIndex] : {};
+            const next = {
+                ...existing,
+                ...base,
+                ...payload,
+                RequestId: request.Id,
+                RequestRowVersion: request.RowVersion || existing.RequestRowVersion,
+                IsRequest: true,
+                ApprovalStatus: request.Status || existing.ApprovalStatus || "WAITING_B7",
+                CreatedBy: existing.CreatedBy || base.CreatedBy || currentUser.id || currentUser.userId,
+                CreatedByName: existing.CreatedByName || base.CreatedByName || currentUser.fullName || currentUser.username || "Bạn",
+                CreatedAt: existing.CreatedAt || base.CreatedAt || new Date().toISOString(),
+                ManagementKey: `request-${request.Id}`
+            };
+            if (existingIndex >= 0) state.defects.splice(existingIndex, 1, next);
+            else state.defects.unshift(next);
+            refreshLocalView();
+        }
+
+        function applyLocalApprovals(approvedItems) {
+            (approvedItems || []).forEach((approved) => {
+                const requestIndex = state.defects.findIndex((item) => item.IsRequest && Number(item.RequestId) === Number(approved.requestId));
+                if (requestIndex < 0) return;
+                const request = state.defects[requestIndex];
+                const defectIndex = state.defects.findIndex((item) => !item.IsRequest && Number(item.Id) === Number(approved.defectId));
+                const catalogRow = {
+                    ...(defectIndex >= 0 ? state.defects[defectIndex] : {}),
+                    ...request,
+                    Id: approved.defectId,
+                    MaLoi: approved.maLoi,
+                    TrangThai: true,
+                    IsRequest: false,
+                    ApprovalStatus: "APPROVED",
+                    ManagementKey: `defect-${approved.defectId}`,
+                    RequestId: null,
+                    RequestRowVersion: null
+                };
+                state.defects.splice(requestIndex, 1, {
+                    ...request,
+                    ApprovalStatus: "APPROVED"
+                });
+                state.selectedRequestIds.delete(Number(approved.requestId));
+                const currentDefectIndex = state.defects.findIndex((item) => !item.IsRequest && Number(item.Id) === Number(approved.defectId));
+                if (currentDefectIndex >= 0) state.defects.splice(currentDefectIndex, 1, catalogRow);
+                else state.defects.unshift(catalogRow);
+            });
+            refreshLocalView();
+        }
+
+        function getUniqueOptions(field) {
+            return Array.from(new Set(
+                state.defects
+                    .map((row) => String(row[field] || "").trim())
+                    .filter(Boolean)
+            )).sort((a, b) => a.localeCompare(b, "vi"));
+        }
+
+        function getUniqueScopeOptions() {
+            return Array.from(new Set(
+                state.defects.flatMap((row) => splitPhamViApDung(row.PhamViApDung))
+            )).sort((a, b) => a.localeCompare(b, "vi"));
+        }
+
+        function renderFilterOptions() {
+            state.filterOptions = {
+                TenSanPham: getUniqueOptions("TenSanPham"),
+                ChungLoai: getUniqueOptions("ChungLoai"),
+                PhamViApDung: getUniqueScopeOptions(),
+                ThiTruong: getUniqueOptions("ThiTruong")
+            };
+        }
+
+        const filterMeta = {
+            MaLoi: { label: "Mã lỗi", type: "text", placeholder: "Nhập mã lỗi" },
+            TenLoi: { label: "Tên / mô tả lỗi", type: "text", placeholder: "Nhập tên hoặc mô tả" },
+            DefectType: { label: "Phân loại", type: "select", options: ["CRITICAL", "MAJOR", "MINOR"] },
+            LoaiLoiSXBT: { label: "Loại B/C", type: "select", options: ["B", "C"] },
+            TenSanPham: { label: "Sản phẩm", type: "select", optionKey: "TenSanPham" },
+            ChungLoai: { label: "Chủng loại", type: "select", optionKey: "ChungLoai" },
+            PhamViApDung: { label: "Phạm vi", type: "select", optionKey: "PhamViApDung" },
+            PhuongAnXuLy: { label: "Phương án xử lý", type: "text", placeholder: "Nhập phương án" },
+            ThiTruong: { label: "Thị trường", type: "select", optionKey: "ThiTruong" },
+            TrangThai: { label: "Trạng thái", type: "select", options: [["true", "Hoạt động"], ["false", "Tạm ngưng"]] }
+        };
+
+        function getFilterOptionPairs(meta) {
+            const values = meta.options || state.filterOptions[meta.optionKey] || [];
+            return values.map((item) => Array.isArray(item) ? item : [item, item]);
+        }
+
+        function renderFilterPopover(field, anchor) {
+            const meta = filterMeta[field];
+            if (!meta) return;
+
+            state.activeFilterField = field;
+            document.querySelectorAll("[data-toggle-filter]").forEach((button) => {
+                button.classList.toggle("active", button.dataset.toggleFilter === field);
+            });
+
+            const value = state.filters[field] || "";
+            const control = meta.type === "select"
+                ? `<select id="activeFilterInput">
+                    <option value="">Tất cả</option>
+                    ${getFilterOptionPairs(meta).map(([optionValue, label]) => `
+                        <option value="${escapeHtml(optionValue)}" ${optionValue === value ? "selected" : ""}>${escapeHtml(label)}</option>
+                    `).join("")}
+                </select>`
+                : `<input id="activeFilterInput" type="search" placeholder="${escapeHtml(meta.placeholder || "Nhập giá trị lọc")}" value="${escapeHtml(value)}">`;
+
+            els.filterPopover.innerHTML = `
+                <label for="activeFilterInput">${escapeHtml(meta.label)}</label>
+                ${control}
+                <div class="filter-popover-actions">
+                    <button class="btn btn-ghost" type="button" data-filter-clear>Bỏ lọc</button>
+                    <button class="btn btn-primary" type="button" data-filter-close>Đóng</button>
+                </div>
+            `;
+
+            const rect = anchor.getBoundingClientRect();
+            els.filterPopover.style.top = `${Math.min(rect.bottom + 8, window.innerHeight - 130)}px`;
+            els.filterPopover.style.left = `${Math.min(rect.left, window.innerWidth - 260)}px`;
+            els.filterPopover.classList.remove("hidden");
+
+            const input = document.getElementById("activeFilterInput");
+            const eventName = meta.type === "select" ? "change" : "input";
+            input.addEventListener(eventName, (event) => setFilter(field, event.target.value));
+            input.focus();
+        }
+
+        function closeFilterPopover() {
+            state.activeFilterField = "";
+            els.filterPopover.classList.add("hidden");
+            els.filterPopover.innerHTML = "";
+            document.querySelectorAll("[data-toggle-filter]").forEach((button) => button.classList.remove("active"));
+        }
+
+        function applyFilter() {
+            const keyword = state.keyword.trim().toLowerCase();
+            const currentUserId = Number(getUser()?.id || getUser()?.userId || 0);
+            state.filtered = state.defects.filter((row) => {
+                const matchesView = state.view === "pending"
+                    ? row.ApprovalStatus === "PENDING"
+                    : state.view === "waiting-b7"
+                        ? row.IsRequest && ["WAITING_B7", "REJECTED"].includes(row.ApprovalStatus)
+                    : state.view === "mine"
+                        ? row.IsRequest && Number(row.CreatedBy) === currentUserId
+                        : !row.IsRequest;
+                const matchesKeyword = !keyword || [
+                        row.MaLoi,
+                        row.TenLoi,
+                        row.MoTa,
+                        row.GhiChu,
+                        row.PhuongAnXuLy,
+                        row.TenSanPham,
+                        row.ChungLoai,
+                        row.PhamViApDung,
+                        row.ThiTruong,
+                        row.MaNhomLoi,
+                        row.LoaiLoiSXBT
+                    ].some((field) => String(field || "").toLowerCase().includes(keyword));
+
+                const matchesFilters =
+                    (!state.filters.MaLoi || String(row.MaLoi || "").toLowerCase().includes(state.filters.MaLoi.toLowerCase())) &&
+                    (!state.filters.TenLoi || [
+                        row.TenLoi,
+                        row.MoTa,
+                        row.GhiChu
+                    ].some((field) => String(field || "").toLowerCase().includes(state.filters.TenLoi.toLowerCase()))) &&
+                    (!state.filters.DefectType || row.DefectType === state.filters.DefectType) &&
+                    (!state.filters.LoaiLoiSXBT || row.LoaiLoiSXBT === state.filters.LoaiLoiSXBT) &&
+                    (!state.filters.TenSanPham || row.TenSanPham === state.filters.TenSanPham) &&
+                    (!state.filters.ChungLoai || row.ChungLoai === state.filters.ChungLoai) &&
+                    (!state.filters.PhamViApDung || splitPhamViApDung(row.PhamViApDung).includes(state.filters.PhamViApDung)) &&
+                    (!state.filters.PhuongAnXuLy || String(row.PhuongAnXuLy || "").toLowerCase().includes(state.filters.PhuongAnXuLy.toLowerCase())) &&
+                    (!state.filters.ThiTruong || row.ThiTruong === state.filters.ThiTruong) &&
+                    (!state.filters.TrangThai || String(row.TrangThai !== false && row.TrangThai !== 0) === state.filters.TrangThai);
+
+                return matchesView && matchesKeyword && matchesFilters;
+            });
+
+            renderTable();
+        }
+
+        function setFilter(field, value) {
+            state.filters[field] = value;
+            applyFilter();
+        }
+
+        function clearFilters() {
+            state.keyword = "";
+            state.filters = {
+                MaLoi: "",
+                TenLoi: "",
+                DefectType: "",
+                LoaiLoiSXBT: "",
+                TenSanPham: "",
+                ChungLoai: "",
+                PhamViApDung: "",
+                PhuongAnXuLy: "",
+                ThiTruong: "",
+                TrangThai: ""
+            };
+            els.keyword.value = "";
+            renderFilterOptions();
+            closeFilterPopover();
+            applyFilter();
+        }
+
+        function getDefectTypeClass(type) {
+            if (type === "CRITICAL") return "chip-critical";
+            if (type === "MINOR") return "chip-minor";
+            return "chip-major";
+        }
+
+        function normalizeDefectType(defectType) {
+            const type = String(defectType || "").trim().toUpperCase();
+            return type || "";
+        }
+
+        function renderDefectTypeOptions() {
+            const select = document.getElementById("DefectType");
+            const current = normalizeDefectType(select.value || state.form.DefectType);
+            const options = [
+                ["", "Chưa xác định"],
+                ["CRITICAL", "CRITICAL (Nghiêm trọng)"],
+                ["MAJOR", "MAJOR (Nặng)"],
+                ["MINOR", "MINOR (Nhẹ)"]
+            ];
+
+            select.innerHTML = options.map(([value, label]) => `<option value="${value}">${label}</option>`).join("");
+            select.value = options.some(([value]) => value === current) ? current : "";
+        }
+
+        function renderTable() {
+            if (!state.filtered.length) {
+                els.defectTableBody.innerHTML = `
+                    <tr>
+                        <td colspan="14">
+                            <div class="empty-state">
+                                <div class="icon">!</div>
+                                <div class="strong">Chưa có dữ liệu lỗi</div>
+                                <p>${state.defects.length ? "Không tìm thấy lỗi phù hợp với từ khóa." : "Bấm \"Thêm lỗi mới\" để tạo danh mục lỗi."}</p>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+                updateBatchControls();
+                return;
+            }
+
+            els.defectTableBody.innerHTML = state.filtered.map((row, index) => {
+                const imageUrls = getDefectImageUrls(row);
+                const primaryImageUrl = imageUrls[0] || "";
+                const imageUrl = getAssetUrl(primaryImageUrl);
+                const type = row.DefectType || "";
+                const isOwner = Number(row.CreatedBy) === Number(getUser()?.id || getUser()?.userId || 0);
+                return `
+                    <tr data-detail-key="${escapeHtml(row.ManagementKey)}" tabindex="0" title="Nhấn để xem chi tiết">
+                        <td class="center">${row.IsRequest && row.ApprovalStatus === "PENDING" && state.capabilities.canApprove ? `<input type="checkbox" data-select-request="${escapeHtml(row.RequestId)}" aria-label="Chọn đề xuất ${escapeHtml(row.TenLoi || row.RequestId)}" ${state.selectedRequestIds.has(Number(row.RequestId)) ? "checked" : ""}>` : ""}</td>
+                        <td><span class="strong muted">${escapeHtml(row.ThuTu || index + 1)}</span></td>
+                        <td>
+                            <span class="chip" title="${escapeHtml(row.MaLoi || "")}">${escapeHtml(row.MaLoi || "--")}</span>
+                        </td>
+                        <td>
+                            <div class="strong line-clamp" title="${escapeHtml(row.TenLoi || "")}">${escapeHtml(row.TenLoi || "")}</div>
+                            ${row.MoTa && row.MoTa !== row.TenLoi ? `<div class="muted line-clamp" style="font-size: 12px;">${escapeHtml(row.MoTa)}</div>` : ""}
+                            ${row.GhiChu ? `<div class="line-clamp" style="font-size: 12px; color: var(--primary);">${escapeHtml(row.GhiChu)}</div>` : ""}
+                            <div class="muted" style="font-size: 11px; margin-top: 4px;">Người thêm: ${escapeHtml(row.CreatedByName || "Dữ liệu hệ thống")} · ${escapeHtml(formatDateTime(row.SubmittedAt || row.CreatedAt))}</div>
+                            <div style="display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px;">
+                                ${row.B7PreparedByName ? `<span class="chip" title="Thời gian trình duyệt: ${escapeHtml(formatDateTime(row.B7PreparedAt))}">NV B7: ${escapeHtml(row.B7PreparedByName)}</span>` : ""}
+                                ${row.TbpB7ApprovedByName ? `<span class="chip chip-success" title="Thời gian duyệt: ${escapeHtml(formatDateTime(row.TbpB7ApprovedAt))}">TBP B7 duyệt: ${escapeHtml(row.TbpB7ApprovedByName)}</span>` : ""}
+                            </div>
+                            ${row.ReviewNote ? `<div style="font-size: 11px; color: var(--danger);">Lý do trả lại: ${escapeHtml(row.ReviewNote)}</div>` : ""}
+                        </td>
+                        <td><span class="chip ${type ? getDefectTypeClass(type) : ""}">${escapeHtml(type || "Chưa phân loại")}</span></td>
+                        <td class="center">${row.LoaiLoiSXBT ? `<span class="chip chip-major">${escapeHtml(row.LoaiLoiSXBT)}</span>` : "--"}</td>
+                        <td><span class="${row.TenSanPham ? "" : "muted"}">${escapeHtml(row.TenSanPham || "--")}</span></td>
+                        <td><span class="${row.ChungLoai ? "" : "muted"}">${escapeHtml(row.ChungLoai || "--")}</span></td>
+                        <td><div class="line-clamp ${row.PhamViApDung ? "" : "muted"}" title="${escapeHtml(row.PhamViApDung || "")}">${escapeHtml(row.PhamViApDung || "--")}</div></td>
+                        <td><div class="line-clamp ${row.PhuongAnXuLy ? "" : "muted"}" title="${escapeHtml(row.PhuongAnXuLy || "")}">${escapeHtml(row.PhuongAnXuLy || "--")}</div></td>
+                        <td><span class="${row.ThiTruong ? "" : "muted"}">${escapeHtml(row.ThiTruong || "--")}</span></td>
+                        <td class="center">
+                            ${imageUrl ? `
+                                <button
+                                    class="image-thumb"
+                                    type="button"
+                                    data-preview-list="${escapeAttr(JSON.stringify(imageUrls))}"
+                                    data-preview-index="0"
+                                    title="Xem ảnh lỗi"
+                                >
+                                    <img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(row.TenLoi || "Ảnh lỗi")}">
+                                    ${imageUrls.length > 1 ? `<span class="image-count-badge">+${imageUrls.length - 1}</span>` : ""}
+                                </button>
+                            ` : `<span class="muted">Không có</span>`}
+                        </td>
+                        <td class="center">
+                            <span class="chip ${row.ApprovalStatus === "APPROVED" ? "chip-success" : row.ApprovalStatus === "PENDING" ? "chip-major" : ""}">${row.ApprovalStatus === "WAITING_B7" ? "Chờ B7 bổ sung" : row.ApprovalStatus === "PENDING" ? "Chờ TP B7 duyệt" : row.ApprovalStatus === "REJECTED" ? "B7 cần bổ sung lại" : row.ApprovalStatus === "RETURNED" ? "B7 đã trả lại" : row.ApprovalStatus === "CANCELLED" ? "Đã rút" : row.ApprovalStatus === "APPROVED" ? "Đã duyệt" : (row.TrangThai ? "Đã duyệt" : "Tạm ngưng")}</span>
+                        </td>
+                        <td class="right">
+                            ${(state.capabilities.canPrepare && ((!row.IsRequest) || (row.IsRequest && ["WAITING_B7", "REJECTED"].includes(row.ApprovalStatus)))) || (row.IsRequest && isOwner && row.ApprovalStatus === "RETURNED") ? `<button class="btn btn-icon" type="button" data-edit="${escapeHtml(row.ManagementKey)}" title="${row.ApprovalStatus === "RETURNED" ? "Điều chỉnh báo lỗi" : "B7 bổ sung thông tin"}">✎</button>` : ""}
+                            ${row.IsRequest && state.capabilities.canPrepare && row.ApprovalStatus === "WAITING_B7" ? `<button class="btn btn-icon" type="button" data-reject-request="${escapeHtml(row.RequestId)}" title="Trả lại người báo lỗi">↩</button>` : ""}
+                            ${row.IsRequest && ((state.capabilities.canPrepare && ["WAITING_B7", "REJECTED"].includes(row.ApprovalStatus)) || (isOwner && row.ApprovalStatus === "RETURNED")) ? `<button class="btn btn-icon" type="button" data-submit-request="${escapeHtml(row.RequestId)}" title="${row.ApprovalStatus === "RETURNED" ? "Gửi lại B7" : "Gửi TP B7 duyệt"}">➜</button>` : ""}
+                            ${row.IsRequest && (isOwner || state.capabilities.isAdmin) && ["WAITING_B7", "PENDING", "REJECTED", "RETURNED"].includes(row.ApprovalStatus) ? `<button class="btn btn-icon" type="button" data-cancel-request="${escapeHtml(row.RequestId)}" title="Rút đề xuất">×</button>` : ""}
+                            ${row.IsRequest && row.ApprovalStatus === "PENDING" && state.capabilities.canApprove ? `<button class="btn btn-icon" type="button" data-approve-request="${escapeHtml(row.RequestId)}" title="Duyệt">✓</button><button class="btn btn-icon" type="button" data-reject-request="${escapeHtml(row.RequestId)}" title="Trả lại B7 bổ sung">↩</button>` : ""}
+                            ${!row.IsRequest && state.capabilities.canApprove && row.ApprovedRequestId ? `<button class="btn btn-icon" type="button" data-reject-request="${escapeHtml(row.ApprovedRequestId)}" title="Thu hồi duyệt và trả lại B7">↩</button>` : ""}
+                            ${!row.IsRequest && state.capabilities.canChangeStatus ? `<button class="btn btn-icon" type="button" data-status-id="${escapeHtml(row.Id)}" data-next-status="${row.TrangThai ? "false" : "true"}" title="${row.TrangThai ? "Tạm ngưng" : "Kích hoạt"}">${row.TrangThai ? "⊘" : "✓"}</button>` : ""}
+                        </td>
+                    </tr>
+                `;
+            }).join("");
+            updateBatchControls();
+        }
+
+        function formatDateTime(value) {
+            if (!value) return "---";
+            const date = new Date(value);
+            return Number.isNaN(date.getTime()) ? "---" : date.toLocaleString("vi-VN");
+        }
+
+        function getBusinessStatus(row) {
+            if (row.ApprovalStatus === "WAITING_B7") return "Chờ B7 bổ sung";
+            if (row.ApprovalStatus === "PENDING") return "Chờ TP B7 duyệt";
+            if (row.ApprovalStatus === "REJECTED") return "B7 cần bổ sung lại";
+            if (row.ApprovalStatus === "RETURNED") return "B7 đã trả lại";
+            if (row.ApprovalStatus === "CANCELLED") return "Đã rút";
+            return row.TrangThai === false || row.TrangThai === 0 ? "Tạm ngưng" : "Đã duyệt";
+        }
+
+        function openDetail(managementKey) {
+            const row = state.defects.find((item) => String(item.ManagementKey) === String(managementKey));
+            if (!row) return;
+            const fields = [
+                ["MaLoi", "Mã lỗi"], ["MaNhomLoi", "Mã nhóm"], ["DefectType", "Phân loại"],
+                ["LoaiLoiSXBT", "Loại B/C"], ["TenSanPham", "Sản phẩm"], ["ChungLoai", "Chủng loại"],
+                ["PhamViApDung", "Phạm vi áp dụng"], ["ThiTruong", "Thị trường"], ["ThuTu", "Thứ tự"]
+            ];
+            const images = getDefectImageUrls(row);
+            els.detailContent.innerHTML = `
+                <div class="actions" style="margin-bottom: 12px;">
+                    <span class="chip">${escapeHtml(row.MaLoi || "Mã sinh khi duyệt")}</span>
+                    <span class="chip chip-success">${escapeHtml(getBusinessStatus(row))}</span>
+                    <span class="chip">${escapeHtml(row.DefectType || "Chưa phân loại")}</span>
+                </div>
+                <h2 style="margin: 0 0 8px;">${escapeHtml(row.TenLoi || "Chưa có tên lỗi")}</h2>
+                <div class="muted detail-text" style="margin-top: 0;">${escapeHtml(row.MoTa || "Chưa có mô tả")}</div>
+                <div class="detail-grid" style="margin-top: 18px;">
+                    ${fields.map(([field, label]) => `
+                        <div class="detail-card">
+                            <span class="muted">${escapeHtml(label)}</span>
+                            <strong>${escapeHtml(row[field] ?? "---") || "---"}</strong>
+                        </div>
+                    `).join("")}
+                </div>
+                <div class="detail-text"><strong>Ghi chú / Lưu ý</strong><br>${escapeHtml(row.GhiChu || "---")}</div>
+                <div class="detail-text"><strong>Phương án xử lý</strong><br>${escapeHtml(row.PhuongAnXuLy || "---")}</div>
+                <div class="detail-text"><strong>Ảnh lỗi</strong></div>
+                <div class="detail-images">
+                    ${images.length ? images.map((url, index) => `
+                        <button class="image-thumb" type="button" data-detail-preview="${index}" aria-label="Xem ảnh lỗi ${index + 1}">
+                            <img src="${escapeHtml(getAssetUrl(url))}" alt="Ảnh lỗi ${index + 1}">
+                        </button>
+                    `).join("") : `<span class="muted">Không có ảnh</span>`}
+                </div>
+                <div class="detail-text muted">Người thêm: ${escapeHtml(row.CreatedByName || "Dữ liệu hệ thống")} · ${escapeHtml(formatDateTime(row.SubmittedAt || row.CreatedAt))}</div>
+                ${row.B7PreparedByName ? `<div class="detail-text muted">Nhân viên B7: ${escapeHtml(row.B7PreparedByName)} · ${escapeHtml(formatDateTime(row.B7PreparedAt))}</div>` : ""}
+                ${row.TbpB7ApprovedByName ? `<div class="detail-text muted">TBP B7 duyệt: ${escapeHtml(row.TbpB7ApprovedByName)} · ${escapeHtml(formatDateTime(row.TbpB7ApprovedAt))}</div>` : ""}
+                ${row.ReviewedByName && !row.TbpB7ApprovedByName ? `<div class="detail-text muted">Người xử lý: ${escapeHtml(row.ReviewedByName)} · ${escapeHtml(formatDateTime(row.ReviewedAt))}</div>` : ""}
+                ${row.ReviewNote ? `<div class="alert alert-error" style="margin-top: 16px;">Lý do trả lại: ${escapeHtml(row.ReviewNote)}</div>` : ""}
+            `;
+            els.detailContent.querySelectorAll("[data-detail-preview]").forEach((button) => {
+                button.addEventListener("click", () => openPreview(images, Number(button.dataset.detailPreview || 0)));
+            });
+            els.detailModal.classList.remove("hidden");
+        }
+
+        function closeDetail() {
+            els.detailModal.classList.add("hidden");
+            els.detailContent.innerHTML = "";
+        }
+
+        function setFormValues(row) {
+            const imageUrls = getDefectImageUrls(row);
+            state.form = {
+                ...emptyForm,
+                ...row,
+                ImageUrl: imageUrls[0] || "",
+                ImageUrls: imageUrls,
+                TrangThai: row.TrangThai !== false && row.TrangThai !== 0,
+                ThuTu: row.ThuTu ?? "",
+                TenSanPham: row.TenSanPham || "",
+                ChungLoai: row.ChungLoai || "",
+                DefectType: normalizeDefectType(row.DefectType),
+                PhamViApDung: row.PhamViApDung || "",
+                PhuongAnXuLy: row.PhuongAnXuLy || ""
+            };
+
+            const groupSelect = document.getElementById("MaNhomLoi");
+            if (state.form.MaNhomLoi && !Array.from(groupSelect.options).some((option) => option.value === state.form.MaNhomLoi)) {
+                groupSelect.add(new Option(`${state.form.MaNhomLoi} (dữ liệu cũ)`, state.form.MaNhomLoi));
+            }
+
+            Object.entries(state.form).forEach(([key, value]) => {
+                const input = document.getElementById(key);
+                if (!input) return;
+
+                if (key === "TrangThai") {
+                    input.value = value ? "1" : "0";
+                } else {
+                    input.value = value ?? "";
+                }
+            });
+
+            renderDefectTypeOptions();
+            document.getElementById("PhamViApDungSelect").value = "";
+            renderPhamViApDungTags();
+            updateImagePreview();
+        }
+
+        function openCreateModal() {
+            clearImageSelection();
+            state.formMode = "create";
+            setFormValues({ ...emptyForm });
+            els.modalTitle.textContent = "Báo lỗi mới";
+            els.saveButton.textContent = "Gửi báo lỗi";
+            els.defectModal.classList.remove("hidden");
+            document.getElementById("TenLoi").focus();
+        }
+
+        function openEditModal(managementKey) {
+            const row = state.defects.find((item) => String(item.ManagementKey) === String(managementKey));
+            if (!row) return;
+
+            clearImageSelection();
+            state.formMode = row.IsRequest ? "request" : "catalog";
+            setFormValues(row);
+            els.modalTitle.textContent = row.ApprovalStatus === "RETURNED" ? "Điều chỉnh báo lỗi" : "Cập nhật thông tin lỗi";
+            els.saveButton.textContent = row.ApprovalStatus === "RETURNED" ? "Lưu điều chỉnh" : "Cập nhật";
+            els.defectModal.classList.remove("hidden");
+            document.getElementById("TenLoi").focus();
+        }
+
+        function closeDefectModal() {
+            els.defectModal.classList.add("hidden");
+            clearImageSelection();
+        }
+
+        function clearImageSelection() {
+            state.imagePreviewUrls.forEach((url) => URL.revokeObjectURL(url));
+            state.imageFiles = [];
+            state.imagePreviewUrls = [];
+            els.imageFile.value = "";
+        }
+
+        function updateImagePreview() {
+            const savedImageUrls = getDefectImageUrls(state.form);
+            const totalImages = savedImageUrls.length + state.imagePreviewUrls.length;
+
+            if (totalImages) {
+                els.imagePreviewBox.innerHTML = `
+                    ${savedImageUrls.map((url, index) => `
+                        <div class="image-preview-item">
+                            <img src="${escapeHtml(getAssetUrl(url))}" alt="Ảnh lỗi ${index + 1}">
+                            ${index === 0 ? `<span class="image-preview-label">Đại diện</span>` : ""}
+                            <button class="image-preview-remove" type="button" data-remove-saved-image="${escapeHtml(url)}" aria-label="Xóa ảnh">×</button>
+                        </div>
+                    `).join("")}
+                    ${state.imagePreviewUrls.map((url, index) => `
+                        <div class="image-preview-item is-new">
+                            <img src="${escapeHtml(url)}" alt="Ảnh mới ${index + 1}">
+                            <span class="image-preview-label is-new">Mới</span>
+                            <button class="image-preview-remove" type="button" data-remove-new-image="${index}" aria-label="Xóa ảnh mới">×</button>
+                        </div>
+                    `).join("")}
+                `;
+            } else {
+                els.imagePreviewBox.innerHTML = `<div class="image-preview-empty">Ảnh lỗi</div>`;
+            }
+
+            if (totalImages) {
+                els.imageHelp.textContent = `Đang chọn ${totalImages}/${MAX_DEFECT_IMAGES} ảnh. Ảnh đầu tiên là ảnh đại diện.`;
+            } else {
+                els.imageHelp.textContent = `Chọn tối đa ${MAX_DEFECT_IMAGES} ảnh. Hệ thống sẽ nén ảnh và lưu đường dẫn vào dữ liệu lỗi.`;
+            }
+        }
+
+        function removeSavedImage(url) {
+            const imageUrls = getDefectImageUrls(state.form).filter((item) => item !== url);
+            state.form.ImageUrls = imageUrls;
+            state.form.ImageUrl = imageUrls[0] || "";
+            updateImagePreview();
+        }
+
+        function removeNewImage(index) {
+            const previewUrl = state.imagePreviewUrls[index];
+            if (previewUrl) URL.revokeObjectURL(previewUrl);
+            state.imageFiles = state.imageFiles.filter((_, itemIndex) => itemIndex !== index);
+            state.imagePreviewUrls = state.imagePreviewUrls.filter((_, itemIndex) => itemIndex !== index);
+            updateImagePreview();
+        }
+
+        function clearAllImages() {
+            clearImageSelection();
+            state.form.ImageUrl = "";
+            state.form.ImageUrls = [];
+            updateImagePreview();
+        }
+
+        function collectPayload() {
+            const formData = new FormData(els.defectForm);
+            const imageUrls = getDefectImageUrls(state.form);
+            const maLoi = formData.has("MaLoi")
+                ? String(formData.get("MaLoi") || "").trim()
+                : String(state.form.MaLoi || "").trim();
+            const thuTu = formData.has("ThuTu")
+                ? formData.get("ThuTu")
+                : state.form.ThuTu;
+            return {
+                ...state.form,
+                MaLoi: maLoi || null,
+                TenLoi: String(formData.get("TenLoi") || "").trim(),
+                DefectType: normalizeDefectType(formData.get("DefectType")),
+                MoTa: String(formData.get("MoTa") || "").trim() || null,
+                GhiChu: formData.get("GhiChu") || null,
+                PhuongAnXuLy: formData.get("PhuongAnXuLy") || null,
+                MaNhomLoi: formData.get("MaNhomLoi") || null,
+                LoaiLoiSXBT: formData.get("LoaiLoiSXBT") || null,
+                TenSanPham: formData.get("TenSanPham") || null,
+                ChungLoai: formData.get("ChungLoai") || null,
+                PhamViApDung: joinPhamViApDung(formData.get("PhamViApDung")) || null,
+                ThiTruong: formData.get("ThiTruong") || null,
+                ImageUrl: imageUrls[0] || null,
+                ImageUrls: imageUrls,
+                ThuTu: thuTu || null,
+                TrangThai: formData.get("TrangThai") === "1"
+            };
+        }
+
+        async function uploadImagesIfNeeded(payload) {
+            const currentImageUrls = getDefectImageUrls(payload);
+            if (!state.imageFiles.length) return currentImageUrls;
+
+            const body = new FormData();
+            state.imageFiles.forEach((file) => body.append("images", file));
+            if (payload.MaLoi) body.append("maLoi", payload.MaLoi);
+            if (payload.TenLoi) body.append("tenLoi", payload.TenLoi);
+
+            const result = await apiFetch("/lookup/defect-images", {
+                method: "POST",
+                body
+            });
+
+            return [
+                ...currentImageUrls,
+                ...(result?.imageUrls || [])
+            ].slice(0, MAX_DEFECT_IMAGES);
+        }
+
+        async function saveDefect(event) {
+            event.preventDefault();
+
+            const payload = collectPayload();
+            if (!payload.TenLoi || !payload.MoTa) {
+                showAlert("Vui lòng nhập tên lỗi và mô tả lỗi.");
+                return;
+            }
+
+            if (state.formMode === "catalog" && (!payload.MaNhomLoi || !payload.DefectType)) {
+                showAlert("Vui lòng chọn mã nhóm lỗi và phân loại trước khi gửi sửa đổi.");
+                document.getElementById("MaNhomLoi").focus();
+                return;
+            }
+
+            els.saveButton.disabled = true;
+            try {
+                const imageUrls = await uploadImagesIfNeeded(payload);
+                payload.ImageUrls = imageUrls;
+                payload.ImageUrl = imageUrls[0] || null;
+
+                if (state.formMode === "request") {
+                    const result = await apiFetch(`/lookup/defect-requests/${state.form.RequestId}`, {
+                        method: "PUT",
+                        body: JSON.stringify({ data: payload, rowVersion: state.form.RequestRowVersion })
+                    });
+                    upsertLocalRequest(result.request, payload);
+                    showAlert(state.form.ApprovalStatus === "RETURNED" ? "Đã lưu nội dung điều chỉnh." : "Đã lưu thông tin B7 bổ sung.", "success");
+                } else if (state.formMode === "catalog") {
+                    const result = await apiFetch("/lookup/defect-requests", {
+                        method: "POST",
+                        body: JSON.stringify({ defectId: state.form.Id, data: payload })
+                    });
+                    upsertLocalRequest(result.request, payload, { DefectId: state.form.Id, RequestType: "UPDATE" });
+                    showAlert("Đã gửi nội dung sửa đổi chờ duyệt.", "success");
+                } else {
+                    const result = await apiFetch("/lookup/defect-requests", {
+                        method: "POST",
+                        body: JSON.stringify({ data: payload })
+                    });
+                    upsertLocalRequest(result.request, payload, { DefectId: null, RequestType: "CREATE" });
+                    showAlert("Đã báo lỗi, đang chờ B7 bổ sung.", "success");
+                }
+
+                closeDefectModal();
+            } catch (error) {
+                showAlert(error.message);
+            } finally {
+                els.saveButton.disabled = false;
+            }
+        }
+
+        async function changeDefectStatus(id, nextStatus) {
+            const row = state.defects.find((item) => String(item.Id) === String(id));
+            const label = row?.MaLoi || row?.TenLoi || `ID ${id}`;
+            const action = nextStatus ? "kích hoạt" : "tạm ngưng";
+            if (!window.confirm(`Bạn có chắc chắn muốn ${action} lỗi "${label}"?`)) return;
+
+            try {
+                const result = await apiFetch(`/lookup/defect/${id}/status`, {
+                    method: "PATCH",
+                    body: JSON.stringify({ trangThai: nextStatus })
+                });
+                const defectIndex = state.defects.findIndex((item) => !item.IsRequest && Number(item.Id) === Number(id));
+                if (defectIndex >= 0) {
+                    state.defects[defectIndex] = { ...state.defects[defectIndex], ...(result.defect || { TrangThai: nextStatus }) };
+                    applyFilter();
+                }
+                showAlert(`Đã ${action} danh mục lỗi.`, "success");
+            } catch (error) {
+                showAlert(error.message);
+            }
+        }
+
+        async function cancelDefectRequest(id) {
+            const row = state.defects.find((item) => String(item.RequestId) === String(id));
+            if (!row || !window.confirm("Rút đề xuất này khỏi hàng chờ duyệt?")) return;
+            try {
+                await apiFetch(`/lookup/defect-requests/${id}`, {
+                    method: "DELETE",
+                    body: JSON.stringify({ rowVersion: row.RequestRowVersion })
+                });
+                row.ApprovalStatus = "CANCELLED";
+                applyFilter();
+                showAlert("Đã rút đề xuất.", "success");
+            } catch (error) { showAlert(error.message); }
+        }
+
+        async function submitDefectRequest(id) {
+            const row = state.defects.find((item) => String(item.RequestId) === String(id));
+            const isReporterResubmission = row?.ApprovalStatus === "RETURNED";
+            const confirmation = isReporterResubmission
+                ? `Gửi lại báo lỗi "${row?.TenLoi || id}" cho B7 xử lý?`
+                : `Gửi đề xuất "${row?.TenLoi || id}" cho TP B7 duyệt?`;
+            if (!row || !window.confirm(confirmation)) return;
+            try {
+                const result = await apiFetch(`/lookup/defect-requests/${id}/submit`, {
+                    method: "POST",
+                    body: JSON.stringify({ rowVersion: row.RequestRowVersion })
+                });
+                row.ApprovalStatus = result.request?.Status || (isReporterResubmission ? "WAITING_B7" : "PENDING");
+                row.RequestRowVersion = result.request?.RowVersion || row.RequestRowVersion;
+                row.ReviewNote = null;
+                applyFilter();
+                await loadDefects({ background: true });
+                showAlert(isReporterResubmission ? "Đã gửi lại B7 xử lý." : "Đã gửi TP B7 duyệt.", "success");
+            } catch (error) { showAlert(error.message); }
+        }
+
+        async function approveDefectRequest(id) {
+            const row = state.defects.find((item) => String(item.RequestId) === String(id));
+            const current = row?.DefectId
+                ? state.defects.find((item) => !item.IsRequest && Number(item.Id) === Number(row.DefectId))
+                : null;
+            const fields = [["MaLoi", "Mã lỗi"], ["TenLoi", "Tên lỗi"], ["DefectType", "Phân loại"], ["MoTa", "Mô tả"], ["PhamViApDung", "Phạm vi"]];
+            const changes = current ? fields
+                .filter(([field]) => String(current[field] || "") !== String(row[field] || ""))
+                .map(([field, label]) => `${label}: ${current[field] || "---"} → ${row[field] || "---"}`)
+                .join("\n") : "Đề xuất tạo danh mục lỗi mới.";
+            if (!row || !window.confirm(`Duyệt đề xuất "${row.TenLoi || id}"?\n\n${changes || "Không có nội dung thay đổi."}`)) return;
+            try {
+                const result = await apiFetch(`/lookup/defect-requests/${id}/approve`, {
+                    method: "POST",
+                    body: JSON.stringify({ rowVersion: row.RequestRowVersion })
+                });
+                applyLocalApprovals([result]);
+                await loadDefects({ background: true });
+                showAlert("Đã duyệt đề xuất.", "success");
+            } catch (error) { showAlert(error.message); }
+        }
+
+        async function rejectDefectRequest(id) {
+            const row = state.defects.find((item) => String(item.RequestId || item.ApprovedRequestId) === String(id));
+            if (!row) return;
+            const isApprovedReturn = !row.IsRequest && String(row.ApprovedRequestId) === String(id);
+            const isB7Return = row.ApprovalStatus === "WAITING_B7";
+            const reviewNote = window.prompt(isApprovedReturn
+                ? "Lỗi sẽ được tạm ngưng. Nhập lý do thu hồi duyệt và trả lại B7:"
+                : isB7Return ? "Nhập lý do trả lại người báo lỗi:" : "Nhập lý do trả lại B7 bổ sung:");
+            if (!reviewNote || !reviewNote.trim()) return;
+            try {
+                const result = await apiFetch(`/lookup/defect-requests/${id}/reject`, {
+                    method: "POST",
+                    body: JSON.stringify({
+                        reviewNote: reviewNote.trim(),
+                        rowVersion: isApprovedReturn ? row.ApprovedRequestRowVersion : row.RequestRowVersion
+                    })
+                });
+                if (isApprovedReturn) {
+                    await loadDefects({ background: true });
+                    showAlert(result.message || "Đã thu hồi duyệt và trả lại B7 bổ sung.", "success");
+                    return;
+                }
+                row.ApprovalStatus = result.request?.Status || (isB7Return ? "RETURNED" : "REJECTED");
+                row.RequestRowVersion = result.request?.RowVersion || row.RequestRowVersion;
+                row.ReviewNote = result.request?.ReviewNote || reviewNote.trim();
+                row.ReviewedAt = result.request?.ReviewedAt || new Date().toISOString();
+                applyFilter();
+                showAlert(isB7Return ? "Đã trả lại người báo lỗi." : "Đã trả lại B7 bổ sung.", "success");
+            } catch (error) { showAlert(error.message); }
+        }
+
+        async function approveSelectedRequests() {
+            const requests = state.defects.filter((item) => item.IsRequest && item.ApprovalStatus === "PENDING" && state.selectedRequestIds.has(Number(item.RequestId)));
+            if (!requests.length) return showAlert("Vui lòng chọn đề xuất cần duyệt.");
+            if (!window.confirm(`Duyệt ${requests.length} đề xuất đã chọn?`)) return;
+            try {
+                const result = await apiFetch("/lookup/defect-requests/batch-approve", {
+                    method: "POST",
+                    body: JSON.stringify({ items: requests.map((item) => ({ id: item.RequestId, rowVersion: item.RequestRowVersion })) })
+                });
+                applyLocalApprovals(result.approved || []);
+                await loadDefects({ background: true });
+                showAlert(result.message || "Đã duyệt hàng loạt.", result.errors?.length ? "error" : "success");
+            } catch (error) { showAlert(error.message); }
+        }
+
+        function renderPreviewImage() {
+            const url = state.previewUrls[state.previewIndex] || "";
+            els.previewImageBox.innerHTML = url
+                ? `<img src="${escapeHtml(getAssetUrl(url))}" alt="Ảnh lỗi ${state.previewIndex + 1}">`
+                : "";
+            const hasMany = state.previewUrls.length > 1;
+            els.previewPrevButton.disabled = !hasMany;
+            els.previewNextButton.disabled = !hasMany;
+            els.previewCounter.textContent = state.previewUrls.length
+                ? `${state.previewIndex + 1}/${state.previewUrls.length}`
+                : "";
+        }
+
+        function openPreview(urls, index = 0) {
+            state.previewUrls = parseImageUrls(urls);
+            state.previewIndex = Math.min(Math.max(Number(index) || 0, 0), Math.max(state.previewUrls.length - 1, 0));
+            renderPreviewImage();
+            els.previewModal.classList.remove("hidden");
+        }
+
+        function closePreview() {
+            els.previewModal.classList.add("hidden");
+            els.previewImageBox.innerHTML = "";
+            els.previewCounter.textContent = "";
+            state.previewUrls = [];
+            state.previewIndex = 0;
+        }
+
+        function movePreview(delta) {
+            if (state.previewUrls.length <= 1) return;
+            state.previewIndex = (state.previewIndex + delta + state.previewUrls.length) % state.previewUrls.length;
+            renderPreviewImage();
+        }
+
+        async function downloadDefectTemplate() {
+            try {
+                await downloadBlob("/lookup/import-defect/template", "mau-import-danh-muc-loi.xlsx");
+            } catch (error) {
+                showAlert(error.message);
+            }
+        }
+
+        function openImportModal() {
+            state.importFile = null;
+            els.importFile.value = "";
+            els.importFileInfo.classList.add("hidden");
+            els.importFileInfo.innerHTML = "";
+            els.importResult.innerHTML = "";
+            els.startImportButton.disabled = true;
+            els.importModal.classList.remove("hidden");
+        }
+
+        function closeImportModal() {
+            if (state.importing) return;
+            els.importModal.classList.add("hidden");
+        }
+
+        function setImporting(value) {
+            state.importing = value;
+            els.startImportButton.disabled = value || !state.importFile;
+            els.startImportButton.textContent = value ? "Đang import..." : "Import";
+            els.importFile.disabled = value;
+            els.downloadTemplateInModalButton.disabled = value;
+            els.downloadTemplateButton.disabled = value;
+            els.importButton.disabled = value;
+        }
+
+        function setImportFile(file) {
+            state.importFile = file;
+            els.importResult.innerHTML = "";
+            els.startImportButton.disabled = !file || state.importing;
+
+            if (!file) {
+                els.importFileInfo.classList.add("hidden");
+                els.importFileInfo.innerHTML = "";
+                return;
+            }
+
+            els.importFileInfo.classList.remove("hidden");
+            els.importFileInfo.innerHTML = `
+                <div class="strong">${escapeHtml(file.name)}</div>
+                <div class="muted" style="margin-top: 4px;">${(file.size / 1024).toFixed(1)} KB</div>
+            `;
+        }
+
+        function renderImportResult(result) {
+            if (!result) {
+                els.importResult.innerHTML = "";
+                return;
+            }
+
+            if (result.type === "success") {
+                const summary = result.summary || {};
+                const errors = result.errors || [];
+                els.importResult.innerHTML = `
+                    <div class="alert alert-success" style="margin: 0; max-width: none;">
+                        <div>${escapeHtml(result.message)}</div>
+                        <div class="import-summary">
+                            <div><span class="muted">Tổng dòng</span><br><strong>${escapeHtml(summary.totalRows ?? 0)}</strong></div>
+                            <div><span class="muted">Tạo mới</span><br><strong>${escapeHtml(summary.created ?? 0)}</strong></div>
+                            <div><span class="muted">Cập nhật</span><br><strong>${escapeHtml(summary.updated ?? 0)}</strong></div>
+                            <div><span class="muted">Có ảnh</span><br><strong>${escapeHtml(summary.withImages ?? 0)}</strong></div>
+                        </div>
+                        ${errors.length ? `<div style="margin-top: 10px;"><strong>${errors.length} dòng không tạo được đề xuất:</strong>${errors.map((item) => `<div>Dòng ${escapeHtml(item.line)}: ${escapeHtml(item.message)}</div>`).join("")}</div>` : ""}
+                    </div>
+                `;
+                return;
+            }
+
+            const errors = result.errors || [];
+            els.importResult.innerHTML = `
+                <div class="alert alert-error" style="margin: 0 0 12px; max-width: none;">${escapeHtml(result.message)}</div>
+                ${errors.length ? `
+                    <div class="import-errors">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th style="width: 90px;">Dòng</th>
+                                    <th>Lỗi</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${errors.map((item) => `
+                                    <tr>
+                                        <td>${escapeHtml(item.line ?? "")}</td>
+                                        <td>${escapeHtml(item.message || "")}</td>
+                                    </tr>
+                                `).join("")}
+                            </tbody>
+                        </table>
+                    </div>
+                ` : ""}
+            `;
+        }
+
+        async function importDefectExcel() {
+            if (!state.importFile) return;
+
+            const body = new FormData();
+            body.append("file", state.importFile);
+
+            setImporting(true);
+            renderImportResult(null);
+            try {
+                const result = await apiFetch("/lookup/import-defect", {
+                    method: "POST",
+                    body
+                });
+
+                renderImportResult({
+                    type: "success",
+                    message: result?.message || "Import thành công",
+                    summary: result?.summary,
+                    errors: result?.errors || []
+                });
+                setImportFile(null);
+                await loadDefects({ background: true });
+                showAlert("Import danh mục lỗi thành công.", "success");
+            } catch (error) {
+                renderImportResult({
+                    type: "error",
+                    message: error.message || "Import thất bại",
+                    errors: error.data?.errors || []
+                });
+            } finally {
+                setImporting(false);
+            }
+        }
+
+        els.loginForm.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            els.loginAlert.classList.add("hidden");
+            els.loginButton.disabled = true;
+            els.loginButton.textContent = "Đang đăng nhập...";
+
+            try {
+                const formData = new FormData(els.loginForm);
+                await login(formData.get("username"), formData.get("password"));
+                showApp();
+                await loadDefects();
+            } catch (error) {
+                showLoginAlert(error.message);
+            } finally {
+                els.loginButton.disabled = false;
+                els.loginButton.textContent = "Đăng nhập";
+            }
+        });
+
+        els.logoutButton.addEventListener("click", () => {
+            clearAuth();
+            state.defects = [];
+            state.filtered = [];
+            renderTable();
+            showLogin();
+        });
+
+        els.keyword.addEventListener("input", (event) => {
+            state.keyword = event.target.value;
+            applyFilter();
+        });
+        document.querySelectorAll("[data-toggle-filter]").forEach((button) => {
+            button.addEventListener("click", (event) => {
+                event.stopPropagation();
+                if (state.activeFilterField === button.dataset.toggleFilter) {
+                    closeFilterPopover();
+                } else {
+                    renderFilterPopover(button.dataset.toggleFilter, button);
+                }
+            });
+        });
+        els.filterPopover.addEventListener("click", (event) => {
+            event.stopPropagation();
+            if (event.target.closest("[data-filter-close]")) closeFilterPopover();
+            if (event.target.closest("[data-filter-clear]") && state.activeFilterField) {
+                setFilter(state.activeFilterField, "");
+                closeFilterPopover();
+            }
+        });
+        document.addEventListener("click", closeFilterPopover);
+        els.clearFiltersButton.addEventListener("click", clearFilters);
+
+        els.reloadButton.addEventListener("click", () => loadDefects({ showSuccess: true }));
+        els.catalogButton.addEventListener("click", () => {
+            state.view = "catalog";
+            els.catalogButton.className = "btn btn-primary";
+            els.mineButton.className = "btn btn-ghost";
+            els.waitingB7Button.className = state.capabilities.canPrepare ? "btn btn-ghost" : "btn btn-ghost hidden";
+            els.pendingButton.className = state.capabilities.canApprove ? "btn btn-ghost" : "btn btn-ghost hidden";
+            applyFilter();
+        });
+        els.mineButton.addEventListener("click", () => {
+            state.view = "mine";
+            els.catalogButton.className = "btn btn-ghost";
+            els.mineButton.className = "btn btn-primary";
+            els.waitingB7Button.className = state.capabilities.canPrepare ? "btn btn-ghost" : "btn btn-ghost hidden";
+            els.pendingButton.className = state.capabilities.canApprove ? "btn btn-ghost" : "btn btn-ghost hidden";
+            applyFilter();
+        });
+        els.waitingB7Button.addEventListener("click", () => {
+            state.view = "waiting-b7";
+            els.catalogButton.className = "btn btn-ghost";
+            els.waitingB7Button.className = "btn btn-primary";
+            els.mineButton.className = "btn btn-ghost";
+            els.pendingButton.className = state.capabilities.canApprove ? "btn btn-ghost" : "btn btn-ghost hidden";
+            applyFilter();
+        });
+        els.pendingButton.addEventListener("click", () => {
+            state.view = "pending";
+            els.catalogButton.className = "btn btn-ghost";
+            els.pendingButton.className = "btn btn-primary";
+            els.mineButton.className = "btn btn-ghost";
+            els.waitingB7Button.className = state.capabilities.canPrepare ? "btn btn-ghost" : "btn btn-ghost hidden";
+            applyFilter();
+        });
+        els.batchApproveButton.addEventListener("click", approveSelectedRequests);
+        els.selectAllPending.addEventListener("change", (event) => {
+            state.filtered
+                .filter((item) => item.IsRequest && item.ApprovalStatus === "PENDING")
+                .forEach((item) => {
+                    const id = Number(item.RequestId);
+                    if (event.target.checked) state.selectedRequestIds.add(id);
+                    else state.selectedRequestIds.delete(id);
+                });
+            renderTable();
+        });
+        els.downloadTemplateButton.addEventListener("click", downloadDefectTemplate);
+        els.downloadTemplateInModalButton.addEventListener("click", downloadDefectTemplate);
+        els.importButton.addEventListener("click", openImportModal);
+        els.startImportButton.addEventListener("click", importDefectExcel);
+        els.importFile.addEventListener("change", (event) => {
+            setImportFile(event.target.files?.[0] || null);
+            event.target.value = "";
+        });
+        els.createButton.addEventListener("click", openCreateModal);
+        els.defectForm.addEventListener("submit", saveDefect);
+        document.getElementById("PhamViApDungSelect").addEventListener("change", (event) => {
+            addPhamViApDung(event.target.value);
+            event.target.value = "";
+        });
+        document.getElementById("PhamViApDungTags").addEventListener("click", (event) => {
+            const removeButton = event.target.closest("[data-remove-scope]");
+            if (removeButton) removePhamViApDung(removeButton.dataset.removeScope);
+        });
+
+        document.querySelectorAll("[data-close-modal]").forEach((button) => {
+            button.addEventListener("click", closeDefectModal);
+        });
+
+        document.querySelectorAll("[data-close-preview]").forEach((button) => {
+            button.addEventListener("click", closePreview);
+        });
+        document.querySelectorAll("[data-close-detail]").forEach((button) => {
+            button.addEventListener("click", closeDetail);
+        });
+        els.previewPrevButton.addEventListener("click", () => movePreview(-1));
+        els.previewNextButton.addEventListener("click", () => movePreview(1));
+
+        document.querySelectorAll("[data-close-import]").forEach((button) => {
+            button.addEventListener("click", closeImportModal);
+        });
+
+        els.imageFile.addEventListener("change", (event) => {
+            const selectedFiles = Array.from(event.target.files || []);
+            if (!selectedFiles.length) return;
+
+            const currentCount = getDefectImageUrls(state.form).length + state.imageFiles.length;
+            const availableSlots = MAX_DEFECT_IMAGES - currentCount;
+            if (availableSlots <= 0) {
+                showAlert(`Mỗi mã lỗi chỉ được tối đa ${MAX_DEFECT_IMAGES} ảnh.`);
+                event.target.value = "";
+                return;
+            }
+
+            const filesToAdd = selectedFiles.slice(0, availableSlots);
+            state.imageFiles.push(...filesToAdd);
+            state.imagePreviewUrls.push(...filesToAdd.map((file) => URL.createObjectURL(file)));
+            if (filesToAdd.length < selectedFiles.length) {
+                showAlert(`Chỉ thêm được tối đa ${MAX_DEFECT_IMAGES} ảnh cho một mã lỗi.`);
+            }
+
+            event.target.value = "";
+            updateImagePreview();
+        });
+
+        els.imagePreviewBox.addEventListener("click", (event) => {
+            const removeSavedButton = event.target.closest("[data-remove-saved-image]");
+            const removeNewButton = event.target.closest("[data-remove-new-image]");
+
+            if (removeSavedButton) removeSavedImage(removeSavedButton.dataset.removeSavedImage);
+            if (removeNewButton) removeNewImage(Number(removeNewButton.dataset.removeNewImage));
+        });
+
+        els.removeImageButton.addEventListener("click", clearAllImages);
+
+        els.defectTableBody.addEventListener("click", (event) => {
+            const editButton = event.target.closest("[data-edit]");
+            const statusButton = event.target.closest("[data-status-id]");
+            const cancelRequestButton = event.target.closest("[data-cancel-request]");
+            const submitRequestButton = event.target.closest("[data-submit-request]");
+            const approveRequestButton = event.target.closest("[data-approve-request]");
+            const rejectRequestButton = event.target.closest("[data-reject-request]");
+            const previewButton = event.target.closest("[data-preview-list]");
+            const detailRow = event.target.closest("[data-detail-key]");
+
+            if (editButton) openEditModal(editButton.dataset.edit);
+            if (statusButton) changeDefectStatus(statusButton.dataset.statusId, statusButton.dataset.nextStatus === "true");
+            if (cancelRequestButton) cancelDefectRequest(cancelRequestButton.dataset.cancelRequest);
+            if (submitRequestButton) submitDefectRequest(submitRequestButton.dataset.submitRequest);
+            if (approveRequestButton) approveDefectRequest(approveRequestButton.dataset.approveRequest);
+            if (rejectRequestButton) rejectDefectRequest(rejectRequestButton.dataset.rejectRequest);
+            if (previewButton) {
+                openPreview(
+                    parsePreviewList(previewButton.dataset.previewList),
+                    Number(previewButton.dataset.previewIndex || 0)
+                );
+            }
+            if (detailRow && !event.target.closest("button, input, select, a")) {
+                openDetail(detailRow.dataset.detailKey);
+            }
+        });
+
+        els.defectTableBody.addEventListener("change", (event) => {
+            const checkbox = event.target.closest("[data-select-request]");
+            if (!checkbox) return;
+            const id = Number(checkbox.dataset.selectRequest);
+            if (checkbox.checked) state.selectedRequestIds.add(id);
+            else state.selectedRequestIds.delete(id);
+            updateBatchControls();
+        });
+
+        els.defectTableBody.addEventListener("keydown", (event) => {
+            if (!["Enter", " "].includes(event.key) || event.target.closest("button, input, select, a")) return;
+            const detailRow = event.target.closest("[data-detail-key]");
+            if (!detailRow) return;
+            event.preventDefault();
+            openDetail(detailRow.dataset.detailKey);
+        });
+
+        [els.defectModal, els.detailModal, els.previewModal, els.importModal].forEach((modal) => {
+            modal.addEventListener("click", (event) => {
+                if (event.target === modal) {
+                    if (modal === els.defectModal) closeDefectModal();
+                    if (modal === els.detailModal) closeDetail();
+                    if (modal === els.previewModal) closePreview();
+                    if (modal === els.importModal) closeImportModal();
+                }
+            });
+        });
+
+        document.addEventListener("keydown", (event) => {
+            if (event.key !== "Escape") return;
+            if (!els.previewModal.classList.contains("hidden")) closePreview();
+            else if (!els.detailModal.classList.contains("hidden")) closeDetail();
+            if (!els.importModal.classList.contains("hidden")) closeImportModal();
+            if (!els.defectModal.classList.contains("hidden")) closeDefectModal();
+        });
+
+        document.addEventListener("keydown", (event) => {
+            if (els.previewModal.classList.contains("hidden")) return;
+            if (event.key === "ArrowLeft") movePreview(-1);
+            if (event.key === "ArrowRight") movePreview(1);
+        });
+
+        (async function init() {
+            const token = getToken();
+            if (!token || isTokenExpired(token)) {
+                clearAuth();
+                showLogin();
+                return;
+            }
+
+            showApp();
+            await loadDefects();
+        })();
+    </script>
+</body>
+</html>
