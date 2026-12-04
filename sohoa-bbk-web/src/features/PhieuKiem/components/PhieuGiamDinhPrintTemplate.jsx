@@ -22,6 +22,7 @@ export const PhieuGiamDinhPrintTemplate = React.forwardRef(({
     );
     const departmentSigner = findSigner(['PX', 'TBP', 'TRUONG_BO_PHAN']);
     const inspectorSigner = findSigner(['KCS', 'NHAN_VIEN_KIEM', 'KIEM_NGHIEM']);
+    const inspectorSignatureDataUrl = phieu?.NguoiKiemSignatureDataUrl || inspectorSigner?.SignatureDataUrl || null;
 
     const customData = (dynamicFields || []).reduce((acc, field) => {
         if (field?.FieldName) acc[field.FieldName] = field.FieldValue;
@@ -497,7 +498,7 @@ export const PhieuGiamDinhPrintTemplate = React.forwardRef(({
                                         </Box>
                                         <Box style={styles.signatureCol}>
                                             <div style={{ ...styles.text, minHeight: '30px' }}><b>Nhân viên KT</b></div>
-                                            <PrintSignatureImage src={inspectorSigner?.SignatureDataUrl} height={60} />
+                                            <PrintSignatureImage src={inspectorSignatureDataUrl} height={60} />
                                             <div style={styles.text}>{phieu.TenNguoiKiem}</div>
                                         </Box>
                                     </Box>

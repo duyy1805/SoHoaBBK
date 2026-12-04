@@ -176,6 +176,7 @@ router.get("/", authenticateToken, async (req, res) => {
                 CAST(CASE WHEN inspectionSummary.InspectionQuantity>0
                     THEN defectSummary.TotalDefectQuantity*100.0/inspectionSummary.InspectionQuantity
                     ELSE NULL END AS DECIMAL(18,2)) AS DefectRate,
+                departmentSummary.DepartmentProgressJson,
                 CAST(CASE WHEN p.NguoiLapId=@UserId OR EXISTS(SELECT 1 FROM dbo.DOI_TRA_PHOI_LOI_KPH_Y_KIEN opinion
                     WHERE opinion.PhieuId=p.Id AND opinion.IsActive=1 AND opinion.BoPhanId IN(SELECT TRY_CONVERT(INT,value) FROM STRING_SPLIT(@ManagedIds,',')))
                     OR (ISNULL(p.DinhMucTrangThai,N'CHUA_NHAP')<>N'DA_XAC_NHAN' AND EXISTS(
@@ -192,20 +193,43 @@ router.get("/", authenticateToken, async (req, res) => {
                 WHERE phoi.PhieuId=p.Id) defectSummary
               OUTER APPLY(SELECT ISNULL(SUM(CONVERT(DECIMAL(18,3),phoi.SoLuongKiem)),0) AS InspectionQuantity
                 FROM dbo.DOI_TRA_PHOI_LOI_PHOI phoi WHERE phoi.PhieuId=p.Id) inspectionSummary
+              OUTER APPLY(SELECT (SELECT opinion.BoPhanId AS departmentId,
+                        COALESCE(NULLIF(opinion.MaBoPhan,N''),department.MaBoPhan) AS code,
+                        COALESCE(NULLIF(opinion.TenBoPhan,N''),department.TenBoPhan) AS name,
+                        CASE WHEN ISNULL(opinion.ConfirmedReviewRound,0)=ISNULL(p.ReviewRound,1)
+                            THEN N'DONE'
+                            WHEN ISNULL(opinion.OpinionReviewRound,0)=ISNULL(p.ReviewRound,1)
+                            THEN N'WAITING_LEAD' ELSE N'WAITING_INPUT' END AS status
+                    FROM dbo.DOI_TRA_PHOI_LOI_KPH_Y_KIEN opinion
+                    LEFT JOIN dbo.DM_BO_PHAN department ON department.Id=opinion.BoPhanId
+                    WHERE opinion.PhieuId=p.Id AND opinion.IsActive=1
+                    ORDER BY opinion.SortOrder,opinion.Id
+                    FOR JSON PATH) AS DepartmentProgressJson) departmentSummary
               WHERE p.TrangThai IN(N'CHO_THIET_LAP_KPH',N'CHO_Y_KIEN_KPH',N'CHO_XAC_NHAN_CUOI_KPH',
                     N'CHO_BGD_XAC_NHAN',N'CHO_THEO_DOI',N'KPH_HOAN_TAT_CHO_B7',N'KPH_HOAN_TAT_CHO_KHO')
+                AND EXISTS(SELECT 1 FROM dbo.DOI_TRA_PHOI_LOI_KPH_Y_KIEN opinion
+                    WHERE opinion.PhieuId=p.Id AND opinion.IsActive=1
+                    AND ISNULL(opinion.ConfirmedReviewRound,0)<>ISNULL(p.ReviewRound,1))
                 AND (@CanViewAll=1 OR p.NguoiLapId=@UserId
                 OR (ISNULL(p.DinhMucTrangThai,N'CHUA_NHAP')<>N'DA_XAC_NHAN' AND EXISTS(
                     SELECT 1 FROM dbo.USERS actor JOIN dbo.DM_BO_PHAN department ON department.Id=actor.BoPhanId
                     WHERE actor.Id=@UserId AND UPPER(LTRIM(RTRIM(department.MaBoPhan)))=N'B7'))
                 OR EXISTS(SELECT 1 FROM dbo.DOI_TRA_PHOI_LOI_KPH_Y_KIEN opinion WHERE opinion.PhieuId=p.Id AND opinion.IsActive=1
                     AND opinion.BoPhanId IN(SELECT TRY_CONVERT(INT,value) FROM STRING_SPLIT(@ManagedIds,','))))`);
-        const dtpItems = (dtpResult.recordset || []).map((item) => ({
-            ...item, BienBanId: item.Id, bienBanId: item.Id, SoBienBan: item.SoPhieu, recordKey: `DTP:${item.Id}`,
-            recordSource: 'DOI_TRA_PHOI_LOI', recordType: 'DTP_KPH', detailRoute: `/doi-tra-phoi-loi/${item.Id}`,
-            TenLoaiKiem: 'Đổi trả phôi lỗi', TenSanPham: item.ProductName, MaSanPham: item.ProductCode,
-            DonHang: item.OrderCode, DepartmentProgress: [], AttachmentCount: 0, ImageCount: 0
-        }));
+        const dtpItems = (dtpResult.recordset || []).map((item) => {
+            let departmentProgress = [];
+            try {
+                departmentProgress = JSON.parse(item.DepartmentProgressJson || '[]');
+            } catch {
+                departmentProgress = [];
+            }
+            return {
+                ...item, BienBanId: item.Id, bienBanId: item.Id, SoBienBan: item.SoPhieu, recordKey: `DTP:${item.Id}`,
+                recordSource: 'DOI_TRA_PHOI_LOI', recordType: 'DTP_KPH', detailRoute: `/doi-tra-phoi-loi/${item.Id}`,
+                TenLoaiKiem: 'Đổi trả phôi lỗi', TenSanPham: item.ProductName, MaSanPham: item.ProductCode,
+                DonHang: item.OrderCode, DepartmentProgress: departmentProgress, AttachmentCount: 0, ImageCount: 0
+            };
+        });
         if (!ids.length) return res.json({ items: dtpItems, generatedAt: new Date().toISOString() });
 
         const [basicMeta, summaries, workMeta] = await Promise.all([

@@ -146,6 +146,7 @@ export default function WorkCenterPreviewDrawer({ record, now, onClose, onListCh
             name: opinion.TenBoPhan,
             status: opinion.HasConfirmed ? "DONE" : opinion.HasOpinion ? "WAITING_LEAD" : "WAITING_INPUT"
         })) : [];
+    const opinionByDepartmentId = new Map(opinions.map((opinion) => [Number(opinion.BoPhanId), opinion]));
     const priority = record ? getWaitingPriority(record, now) : null;
     const title = record?.SoBienBan || record?.SoPhieu || `BB#${recordId || ""}`;
     const inspectionQuantity = record?.HasMixedInspectionQuantity ? null : record?.InspectionQuantity;
@@ -251,15 +252,28 @@ export default function WorkCenterPreviewDrawer({ record, now, onClose, onListCh
                         {record?.recordType === "KPH_V01" && opinions.length > 0 ? (
                             <WorkCenterQuickOpinion bienBanId={recordId} opinions={opinions} onChanged={changed} />
                         ) : (
-                            <Stack spacing={0.65}>
-                                <Typography variant="caption" color="text.secondary" fontWeight={800}>TIẾN ĐỘ BỘ PHẬN</Typography>
-                                {departmentProgress.length ? departmentProgress.map((department, index) => {
-                                    const meta = PROGRESS_META[department.status] || PROGRESS_META.WAITING_STEP;
-                                    return <Stack key={`${department.departmentId}-${index}`} direction="row" justifyContent="space-between" alignItems="center" spacing={1}>
-                                        <Typography variant="body2" noWrap>{department.code || department.name}</Typography>
-                                        <Chip size="small" color={meta.color} label={meta.label} sx={{ height: 22, fontSize: ".66rem" }} />
-                                    </Stack>;
-                                }) : <Typography variant="body2" color="text.secondary">Chưa phân công bộ phận</Typography>}
+                            <Stack spacing={1.2}>
+                                <Stack spacing={0.65}>
+                                    <Typography variant="caption" color="text.secondary" fontWeight={800}>
+                                        {isDoiTraRecord(record) ? "Ý KIẾN CỦA CÁC BỘ PHẬN" : "TIẾN ĐỘ BỘ PHẬN"}
+                                    </Typography>
+                                    {departmentProgress.length ? departmentProgress.map((department, index) => {
+                                        const meta = PROGRESS_META[department.status] || PROGRESS_META.WAITING_STEP;
+                                        const opinion = isDoiTraRecord(record)
+                                            ? opinionByDepartmentId.get(Number(department.departmentId))
+                                            : null;
+                                        return <Stack key={`${department.departmentId}-${index}`} direction="row" justifyContent="space-between" alignItems="flex-start" spacing={1}>
+                                            <Box minWidth={0}>
+                                                <Typography variant="body2" fontWeight={opinion?.NoiDung ? 800 : 400} noWrap>{department.code || department.name}</Typography>
+                                                {isDoiTraRecord(record) && <Typography variant="caption" color="text.secondary"
+                                                    sx={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+                                                    {String(opinion?.NoiDung || "").trim() || "Chưa có nội dung ý kiến"}
+                                                </Typography>}
+                                            </Box>
+                                            <Chip size="small" color={meta.color} label={meta.label} sx={{ height: 22, fontSize: ".66rem" }} />
+                                        </Stack>;
+                                    }) : <Typography variant="body2" color="text.secondary">Chưa phân công bộ phận</Typography>}
+                                </Stack>
                             </Stack>
                         )}
                     </Stack>
