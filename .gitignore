@@ -22,6 +22,7 @@ build/
 !server/sql/migrations/20261127_phoi_detail_management_permission.sql
 !server/sql/migrations/20261201_doi_tra_phoi_loi_return_quantity_permission.sql
 !server/sql/migrations/20261128_doi_tra_phoi_loi_kph_description.sql
+!server/sql/migrations/20261204_doi_tra_phoi_loi_trace_source_unit.sql
 
 *.xlsx
 

@@ -93,6 +93,7 @@ const buildDoiTraSummaryWorkbook = ({ items = [], defects = [] } = {}) => {
 
     const dataRows = [];
     const itemRanges = [];
+    const materialRanges = [];
     items.forEach((item, itemIndex) => {
         const itemDefects = defectsByPhoi.get(Number(item.PhoiId)) || [];
         const traces = parseIssueTraceabilities(item);
@@ -125,6 +126,15 @@ const buildDoiTraSummaryWorkbook = ({ items = [], defects = [] } = {}) => {
             ]);
         });
         itemRanges.push({ start, end: dataRows.length - 1 });
+        const materialKey = `${item.PhieuId}:${item.SourceVatTuId || item.MaVatTu || item.PhoiId}`;
+        const previous = materialRanges[materialRanges.length - 1];
+        if (previous?.key === materialKey) {
+            previous.end = dataRows.length - 1;
+            dataRows[start][23] = '';
+            dataRows[start][24] = '';
+        } else {
+            materialRanges.push({ key: materialKey, start, end: dataRows.length - 1 });
+        }
     });
 
     const rows = [
@@ -145,10 +155,14 @@ const buildDoiTraSummaryWorkbook = ({ items = [], defects = [] } = {}) => {
         { s: { r: 4, c: 23 }, e: { r: 4, c: 24 } }
     ];
     itemRanges.filter(({ start, end }) => end > start).forEach(({ start, end }) => {
-        [0, 1, 2, 3, 4, 5, 6, 7, 23, 24].forEach((c) => merges.push({ s: { r: 6 + start, c }, e: { r: 6 + end, c } }));
+        [0, 1, 2, 3, 4, 5, 6, 7].forEach((c) => merges.push({ s: { r: 6 + start, c }, e: { r: 6 + end, c } }));
+    });
+    materialRanges.filter(({ start, end }) => end > start).forEach(({ start, end }) => {
+        [23, 24].forEach((c) => merges.push({ s: { r: 6 + start, c }, e: { r: 6 + end, c } }));
     });
     worksheet['!merges'] = merges;
     worksheet['!cols'] = COLUMN_WIDTHS.map((wch) => ({ wch }));
+    worksheet['!cols'][7].hidden = true;
     worksheet['!rows'] = rows.map((_, index) => ({ hpt: index < 3 ? 22 : index === 4 || index === 5 ? 38 : 28 }));
     worksheet['!autofilter'] = { ref: `A5:Y${Math.max(6, 6 + dataRows.length)}` };
     worksheet['!freeze'] = { xSplit: 0, ySplit: 6 };

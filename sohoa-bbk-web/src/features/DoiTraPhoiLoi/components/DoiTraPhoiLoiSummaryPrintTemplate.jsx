@@ -149,6 +149,7 @@ const DoiTraPhoiLoiSummaryPrintTemplate = forwardRef(function DoiTraPhoiLoiSumma
                 const padded = [...pageRows];
                 const orderRowSpans = mergedRowSpans(pageRows, (row) => row.ticket?.OrderCode);
                 const commonRowSpans = mergedRowSpans(pageRows, (row) => row.commonKey);
+                const materialRowSpans = mergedRowSpans(pageRows, (row) => `${row.PhieuId}:${row.SourceVatTuId || row.MaVatTu}`);
                 while (padded.length < ROWS_PER_PAGE) padded.push(null);
                 return (
                     <section
@@ -177,7 +178,7 @@ const DoiTraPhoiLoiSummaryPrintTemplate = forwardRef(function DoiTraPhoiLoiSumma
                         </table>
                         <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed', fontSize: '6.5pt' }}>
                             <colgroup>
-                                {[2, 5, 4, 5, 4, 7, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 6, 8, 9].map((width, index) => <col key={index} style={{ width: `${width}%` }} />)}
+                                {[2, 5, 4, 5, 4, 7, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 6, 8, 9].map((width, index) => <col key={index} style={{ width: `${width}%`, display: index === 7 ? 'none' : undefined }} />)}
                             </colgroup>
                             <thead>
                                 <tr style={{ height: 30 }}>
@@ -188,7 +189,7 @@ const DoiTraPhoiLoiSummaryPrintTemplate = forwardRef(function DoiTraPhoiLoiSumma
                                     <th rowSpan={2} style={{ ...headerCell, background: '#fff200' }}>Số lượng<br />(bộ)</th>
                                     <th rowSpan={2} style={headerCell}>Tên VT, BTP,<br />TP (chi tiết lỗi)</th>
                                     <th rowSpan={2} style={headerCell}>Đơn vị<br />(cái, kg)<br />chi tiết</th>
-                                    <th rowSpan={2} style={headerCell}>Số lượng</th>
+                                    <th rowSpan={2} style={{ ...headerCell, display: 'none' }}>Số lượng</th>
                                     <th rowSpan={2} style={headerCell}>LXVT</th>
                                     <th rowSpan={2} style={headerCell}>Lot<br />sản xuất</th>
                                     <th rowSpan={2} style={headerCell}>Dấu<br />tuần</th>
@@ -207,6 +208,7 @@ const DoiTraPhoiLoiSummaryPrintTemplate = forwardRef(function DoiTraPhoiLoiSumma
                                 {padded.map((row, rowIndex) => {
                                     const orderRowSpan = row ? orderRowSpans.get(rowIndex) : 1;
                                     const commonRowSpan = row ? commonRowSpans.get(rowIndex) : 1;
+                                    const materialRowSpan = row ? materialRowSpans.get(rowIndex) : 1;
                                     return <tr key={row ? `${row.commonKey}:${row.traceIndex}` : `empty-${rowIndex}`} style={{ height: 28 }}>
                                         {commonRowSpan !== 0 && <td rowSpan={commonRowSpan} style={{ ...cell, textAlign: 'center' }}>{row?.displayIndex || ''}</td>}
                                         {commonRowSpan !== 0 && <td rowSpan={commonRowSpan} style={cell}>{row ? doiTraProductionDepartmentLabel(row.ticket, row.ticket.DepartmentName || row.ticket.UnitName || '') : ''}</td>}
@@ -215,7 +217,7 @@ const DoiTraPhoiLoiSummaryPrintTemplate = forwardRef(function DoiTraPhoiLoiSumma
                                         {commonRowSpan !== 0 && <td rowSpan={commonRowSpan} style={{ ...cell, textAlign: 'center' }}>{row ? formatQuantity(row.quota.SoLuongBoLoiSnapshot ?? doiTraDefectiveSetQuantity(row)) : ''}</td>}
                                         {commonRowSpan !== 0 && <td rowSpan={commonRowSpan} style={cell}>{row ? materialLabel(row) : ''}</td>}
                                         {commonRowSpan !== 0 && <td rowSpan={commonRowSpan} style={{ ...cell, textAlign: 'center' }}>{row?.quota?.TenDonViTinh || ''}</td>}
-                                        {commonRowSpan !== 0 && <td rowSpan={commonRowSpan} style={{ ...cell, textAlign: 'center' }}>{row ? formatQuantity(row.quota.SoLuongDoiTra) : ''}</td>}
+                                        {commonRowSpan !== 0 && <td rowSpan={commonRowSpan} style={{ ...cell, textAlign: 'center', display: 'none' }}>{row ? formatQuantity(row.quota.SoLuongDoiTra) : ''}</td>}
                                         <td style={{ ...cell, whiteSpace: 'pre-wrap' }}>{row?.materialIssueNumbers?.join('\n') || row?.LenhXuatVatTu || ''}</td>
                                         <td style={{ ...cell, textAlign: 'center', whiteSpace: 'pre-wrap' }}>{row?.traceLines?.('LotSanXuat') || (row ? row.ticket.ExpectedProductionLot || row.LotSanXuat || '' : '')}</td>
                                         <td style={{ ...cell, textAlign: 'center', whiteSpace: 'pre-wrap' }}>{row?.traceLines?.('DauTuan') || row?.DauTuan || ''}</td>
@@ -226,8 +228,8 @@ const DoiTraPhoiLoiSummaryPrintTemplate = forwardRef(function DoiTraPhoiLoiSumma
                                         <td style={cell}>{row?.TenKcs || ''}</td>
                                         {ERROR_COLUMNS.map((column) => <td key={column.key} style={{ ...cell, textAlign: 'center' }}>{row ? formatQuantity(row.errorQuantities.get(column.key) || '') : ''}</td>)}
                                         <td style={{ ...cell, whiteSpace: 'pre-wrap' }}>{row?.responsibleUnits?.join('\n') || ''}</td>
-                                        {commonRowSpan !== 0 && <td rowSpan={commonRowSpan} style={{ ...cell, textAlign: 'center' }}>{row ? (row.ticket.RequiresB7 === false || Number(row.ticket.RequiresB7) === 0 ? 'Không áp dụng' : row.MaVatTu || '') : ''}</td>}
-                                        {commonRowSpan !== 0 && <td rowSpan={commonRowSpan} style={{ ...cell, textAlign: 'center' }}>{row && row.ticket.RequiresB7 !== false && Number(row.ticket.RequiresB7) !== 0 ? formatQuantity(row.quota.SoLuongDoiTra) : ''}</td>}
+                                        {materialRowSpan !== 0 && <td rowSpan={materialRowSpan} style={{ ...cell, textAlign: 'center' }}>{row ? (row.ticket.RequiresB7 === false || Number(row.ticket.RequiresB7) === 0 ? 'Không áp dụng' : row.MaVatTu || '') : ''}</td>}
+                                        {materialRowSpan !== 0 && <td rowSpan={materialRowSpan} style={{ ...cell, textAlign: 'center' }}>{row && row.ticket.RequiresB7 !== false && Number(row.ticket.RequiresB7) !== 0 ? formatQuantity(row.quota.SoLuongDoiTra) : ''}</td>}
                                     </tr>;
                                 })}
                             </tbody>

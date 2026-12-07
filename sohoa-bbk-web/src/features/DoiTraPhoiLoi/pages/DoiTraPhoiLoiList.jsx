@@ -220,6 +220,20 @@ export default function DoiTraPhoiLoiList() {
     }, [filteredRows]);
     const printableIdSet = new Set(printableRows.map((row) => Number(row.Id)));
     const visibleSelectedIds = selectedIds.filter((id) => printableIdSet.has(Number(id)));
+    const selectedGroupKeys = groupedRows
+        .filter((group) => group.activeRows.some((row) => selectedIds.some((id) => Number(id) === Number(row.Id))))
+        .map((group) => String(group.key));
+    const selectedGroupsExpanded = selectedGroupKeys.length > 0
+        && selectedGroupKeys.every((key) => expandedGroups.has(key));
+
+    const toggleSelectedGroups = () => {
+        const next = new Set(expandedGroups);
+        selectedGroupKeys.forEach((key) => {
+            if (selectedGroupsExpanded) next.delete(key); else next.add(key);
+        });
+        setExpandedGroups(next);
+        updateQuery({ expanded: [...next].join(',') });
+    };
 
     const toggleGroup = (key) => {
         const normalizedKey = String(key);
@@ -447,7 +461,14 @@ export default function DoiTraPhoiLoiList() {
                         <Table size="small">
                             <TableHead>
                                 <TableRow sx={{ bgcolor: '#f8fafc' }}>
-                                    <TableCell padding="checkbox"><Checkbox checked={printableRows.length > 0 && visibleSelectedIds.length === printableRows.length} indeterminate={visibleSelectedIds.length > 0 && visibleSelectedIds.length < printableRows.length} onChange={(event) => setSelectedIds(event.target.checked ? printableRows.map((row) => row.Id) : [])} /></TableCell>
+                                    <TableCell padding="checkbox" sx={{ whiteSpace: 'nowrap' }}>
+                                        <Checkbox checked={printableRows.length > 0 && visibleSelectedIds.length === printableRows.length} indeterminate={visibleSelectedIds.length > 0 && visibleSelectedIds.length < printableRows.length} onChange={(event) => setSelectedIds(event.target.checked ? printableRows.map((row) => row.Id) : [])} />
+                                        <Tooltip title={selectedGroupsExpanded ? 'Thu gọn phiếu đã chọn' : 'Mở rộng phiếu đã chọn'}>
+                                            <span><IconButton size="small" disabled={!selectedGroupKeys.length} onClick={toggleSelectedGroups} aria-label={selectedGroupsExpanded ? 'Thu gọn phiếu đã chọn' : 'Mở rộng phiếu đã chọn'}>
+                                                {selectedGroupsExpanded ? <KeyboardArrowDownIcon /> : <KeyboardArrowRightIcon />}
+                                            </IconButton></span>
+                                        </Tooltip>
+                                    </TableCell>
                                     <TableCell>{renderFilterHeader({ field: 'ticketNo', label: 'Số phiếu', placeholder: 'Nhập số phiếu' })}</TableCell>
                                     <TableCell>{renderFilterHeader({ field: 'createdDate', label: 'Ngày lập', type: 'date' })}</TableCell>
                                     <TableCell>{renderFilterHeader({ field: 'planOrder', label: 'Kế hoạch / Đơn hàng', placeholder: 'Nhập kế hoạch hoặc đơn hàng' })}</TableCell>

@@ -181,6 +181,9 @@ const normalizedPhoiItems = (value) => (Array.isArray(value) ? value : []).map((
         lotSanXuat: trimOrNull(trace?.lotSanXuat ?? trace?.LotSanXuat),
         dauTuan: trimOrNull(trace?.dauTuan ?? trace?.DauTuan),
         donViTaoPhoiId: positiveId(trace?.donViTaoPhoiId ?? trace?.DonViTaoPhoiId),
+        donViTaoPhoiSource: String(trace?.donViTaoPhoiSource ?? trace?.DonViTaoPhoiSource ?? 'NOI_BO').trim().toUpperCase(),
+        donViTaoPhoiSourceId: positiveId(trace?.donViTaoPhoiSourceId ?? trace?.DonViTaoPhoiSourceId
+            ?? trace?.donViTaoPhoiId ?? trace?.DonViTaoPhoiId),
         ngayTaoPhoi: isDateOnly(trace?.ngayTaoPhoi ?? trace?.NgayTaoPhoi)
             ? String(trace?.ngayTaoPhoi ?? trace?.NgayTaoPhoi) : null,
         toSanXuat: trimOrNull(trace?.toSanXuat ?? trace?.ToSanXuat),
@@ -1462,7 +1465,10 @@ router.put('/:id/phoi', authorize('THUC_HIEN_KIEM'), async (req, res) => {
         || item.issueTraceabilities.some((trace) => !trace.manualLxvtKey || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(trace.manualLxvtKey)
             || trace.manualLxvtKey.length > 36 || (trace.soLenhXuatVT?.length || 0) > 100
             || (trace.lotSanXuat?.length || 0) > 100 || (trace.dauTuan?.length || 0) > 100
-            || (trace.toSanXuat?.length || 0) > 255 || (trace.congNhanSanXuat?.length || 0) > 1000)
+            || (trace.toSanXuat?.length || 0) > 255 || (trace.congNhanSanXuat?.length || 0) > 1000
+            || !['NOI_BO', 'TAG_SYSTEM', 'NHA_CUNG_CAP'].includes(trace.donViTaoPhoiSource)
+            || (trace.donViTaoPhoiSourceId && trace.donViTaoPhoiSource === 'NOI_BO'
+                && trace.donViTaoPhoiId !== trace.donViTaoPhoiSourceId))
         || item.defects.some((defect) => !defect.nhomLoiId || !defect.defectId
             || !defect.soLuongLoi || !defect.boPhanGayLoiSourceId
             || !['NOI_BO', 'TAG_SYSTEM', 'NHA_CUNG_CAP'].includes(defect.boPhanGayLoiSource)));
@@ -1672,19 +1678,21 @@ router.put('/:id/phoi', authorize('THUC_HIEN_KIEM'), async (req, res) => {
                     SourceType NVARCHAR(20) NOT NULL,SourceId INT NOT NULL,
                     ManualLxvtKey UNIQUEIDENTIFIER NOT NULL,SoLenhXuatVT NVARCHAR(100) NULL,
                     LotSanXuat NVARCHAR(100) NULL,
-                    DauTuan NVARCHAR(100) NULL,DonViTaoPhoiId INT NULL,NgayTaoPhoi DATE NULL,
+                    DauTuan NVARCHAR(100) NULL,DonViTaoPhoiId INT NULL,
+                    DonViTaoPhoiSource NVARCHAR(30) NULL,DonViTaoPhoiSourceId INT NULL,NgayTaoPhoi DATE NULL,
                     ToSanXuat NVARCHAR(255) NULL,CongNhanSanXuat NVARCHAR(1000) NULL,
                     SortOrder INT NOT NULL,
                     PRIMARY KEY(SourceType,SourceId,ManualLxvtKey)
                 );
                 INSERT #InputIssueTrace
                 SELECT SourceType,SourceId,ManualLxvtKey,LTRIM(RTRIM(SoLenhXuatVT)),NULLIF(LotSanXuat,N''),
-                    NULLIF(DauTuan,N''),DonViTaoPhoiId,NgayTaoPhoi,NULLIF(ToSanXuat,N''),
+                    NULLIF(DauTuan,N''),DonViTaoPhoiId,DonViTaoPhoiSource,DonViTaoPhoiSourceId,NgayTaoPhoi,NULLIF(ToSanXuat,N''),
                     NULLIF(CongNhanSanXuat,N''),SortOrder
                 FROM OPENJSON(@IssueTraceabilitiesJson) WITH(
                     SourceType NVARCHAR(20) '$.sourceType',SourceId INT '$.sourceId',
                     ManualLxvtKey UNIQUEIDENTIFIER '$.manualLxvtKey',SoLenhXuatVT NVARCHAR(100) '$.soLenhXuatVT',LotSanXuat NVARCHAR(100) '$.lotSanXuat',
                     DauTuan NVARCHAR(100) '$.dauTuan',DonViTaoPhoiId INT '$.donViTaoPhoiId',
+                    DonViTaoPhoiSource NVARCHAR(30) '$.donViTaoPhoiSource',DonViTaoPhoiSourceId INT '$.donViTaoPhoiSourceId',
                     NgayTaoPhoi DATE '$.ngayTaoPhoi',ToSanXuat NVARCHAR(255) '$.toSanXuat',
                     CongNhanSanXuat NVARCHAR(1000) '$.congNhanSanXuat',SortOrder INT '$.sortOrder'
                 );
@@ -1693,10 +1701,20 @@ router.put('/:id/phoi', authorize('THUC_HIEN_KIEM'), async (req, res) => {
                     SELECT 1 FROM #InputIssueTrace traceRow
                     LEFT JOIN #InputPhoi inputPhoi ON inputPhoi.SourceType=traceRow.SourceType
                         AND inputPhoi.SourceId=traceRow.SourceId
-                    LEFT JOIN dbo.DM_BO_PHAN department ON department.Id=traceRow.DonViTaoPhoiId
-                        AND ISNULL(department.TrangThai,1)=1
+                    LEFT JOIN dbo.DM_BO_PHAN department ON department.Id=traceRow.DonViTaoPhoiSourceId
+                        AND traceRow.DonViTaoPhoiSource=N'NOI_BO' AND ISNULL(department.TrangThai,1)=1
+                    LEFT JOIN TAG_System.dbo.DM_BoPhan externalDepartment
+                      ON externalDepartment.ID_BoPhan=traceRow.DonViTaoPhoiSourceId
+                     AND traceRow.DonViTaoPhoiSource=N'TAG_SYSTEM'
+                     AND externalDepartment.SuDung=1 AND externalDepartment.TonTai=1 AND externalDepartment.ID_DonVi=32
+                    LEFT JOIN TAG_QTKD.dbo.DM_NhaCungCap supplier
+                      ON supplier.ID_NhaCungCap=traceRow.DonViTaoPhoiSourceId
+                     AND traceRow.DonViTaoPhoiSource=N'NHA_CUNG_CAP'
+                     AND supplier.SuDung=1 AND supplier.TonTai=1
                     WHERE inputPhoi.SourceId IS NULL OR (@RequireLxvt=1 AND NULLIF(LTRIM(RTRIM(traceRow.SoLenhXuatVT)),N'') IS NULL)
-                       OR (traceRow.DonViTaoPhoiId IS NOT NULL AND department.Id IS NULL)
+                       OR (traceRow.DonViTaoPhoiSourceId IS NOT NULL
+                           AND department.Id IS NULL AND externalDepartment.ID_BoPhan IS NULL AND supplier.ID_NhaCungCap IS NULL)
+                       OR (traceRow.DonViTaoPhoiSource=N'NOI_BO' AND traceRow.DonViTaoPhoiId<>traceRow.DonViTaoPhoiSourceId)
                 ) THROW 52033,N'Thông tin tem có phôi, LXVT hoặc đơn vị tạo phôi không hợp lệ.',1;
 
                 CREATE TABLE #InputDefect (
@@ -1788,12 +1806,15 @@ router.put('/:id/phoi', authorize('THUC_HIEN_KIEM'), async (req, res) => {
 
                 INSERT dbo.DOI_TRA_PHOI_LOI_PHOI_LXVT_TRUY_NGUYEN(
                     PhoiId,ManualLxvtKey,SourceLenhXuatVTId,SoLenhXuatVT,SourceKhoXuatId,TenKhoXuat,
-                    LotSanXuat,DauTuan,DonViTaoPhoiId,MaDonViTaoPhoi,TenDonViTaoPhoi,
+                    LotSanXuat,DauTuan,DonViTaoPhoiId,DonViTaoPhoiSource,DonViTaoPhoiSourceId,MaDonViTaoPhoi,TenDonViTaoPhoi,
                     NgayTaoPhoi,ToSanXuat,CongNhanSanXuat,SortOrder
                 )
                 SELECT savedPhoi.Id,traceRow.ManualLxvtKey,NULL,traceRow.SoLenhXuatVT,
                     NULL,NULL,traceRow.LotSanXuat,traceRow.DauTuan,
-                    traceRow.DonViTaoPhoiId,department.MaBoPhan,department.TenBoPhan,
+                    traceRow.DonViTaoPhoiId,traceRow.DonViTaoPhoiSource,traceRow.DonViTaoPhoiSourceId,
+                    COALESCE(department.MaBoPhan,LTRIM(RTRIM(supplier.MaSo_NhaCungCap)) COLLATE DATABASE_DEFAULT),
+                    COALESCE(department.TenBoPhan,LTRIM(RTRIM(externalDepartment.Ten_BoPhan)) COLLATE DATABASE_DEFAULT,
+                        LTRIM(RTRIM(supplier.Ten_NhaCungCap)) COLLATE DATABASE_DEFAULT),
                     traceRow.NgayTaoPhoi,traceRow.ToSanXuat,traceRow.CongNhanSanXuat,traceRow.SortOrder
                 FROM #InputIssueTrace traceRow
                 JOIN dbo.DOI_TRA_PHOI_LOI_PHOI savedPhoi
@@ -1801,7 +1822,12 @@ router.put('/:id/phoi', authorize('THUC_HIEN_KIEM'), async (req, res) => {
                  AND ((savedPhoi.SourceType=N'COMPONENT' AND savedPhoi.SourceLoiPhoiId=traceRow.SourceId)
                    OR (savedPhoi.SourceType=N'BTP_STAGE' AND savedPhoi.SourceCatalogProductId=traceRow.SourceId)
                    OR (savedPhoi.SourceType=N'MANUAL' AND savedPhoi.SourceManualPhoiId=traceRow.SourceId))
-                LEFT JOIN dbo.DM_BO_PHAN department ON department.Id=traceRow.DonViTaoPhoiId;
+                LEFT JOIN dbo.DM_BO_PHAN department ON department.Id=traceRow.DonViTaoPhoiSourceId
+                    AND traceRow.DonViTaoPhoiSource=N'NOI_BO'
+                LEFT JOIN TAG_System.dbo.DM_BoPhan externalDepartment
+                    ON externalDepartment.ID_BoPhan=traceRow.DonViTaoPhoiSourceId AND traceRow.DonViTaoPhoiSource=N'TAG_SYSTEM'
+                LEFT JOIN TAG_QTKD.dbo.DM_NhaCungCap supplier
+                    ON supplier.ID_NhaCungCap=traceRow.DonViTaoPhoiSourceId AND traceRow.DonViTaoPhoiSource=N'NHA_CUNG_CAP';
 
                 INSERT dbo.DOI_TRA_PHOI_LOI_PHOI_DEFECT (
                     PhoiId, NhomLoiId, DefectId, MaNhomLoi, TenNhomLoi,
@@ -2323,7 +2349,7 @@ router.post('/:id/actions/:actionCode', authorizeDoiTraAccess, async (req, res) 
                                 WHERE traceRow.PhoiId=phoiRow.Id AND (
                                     (planRow.RequireLenhXuatVatTu=1 AND NULLIF(LTRIM(RTRIM(traceRow.SoLenhXuatVT)),N'') IS NULL)
                                     OR NULLIF(LTRIM(RTRIM(traceRow.LotSanXuat)),N'') IS NULL
-                                    OR traceRow.DonViTaoPhoiId IS NULL OR traceRow.NgayTaoPhoi IS NULL
+                                    OR traceRow.DonViTaoPhoiSourceId IS NULL OR traceRow.NgayTaoPhoi IS NULL
                                     OR NULLIF(LTRIM(RTRIM(traceRow.ToSanXuat)),N'') IS NULL
                                     OR NULLIF(LTRIM(RTRIM(traceRow.CongNhanSanXuat)),N'') IS NULL))
                         )
@@ -2333,9 +2359,19 @@ router.post('/:id/actions/:actionCode', authorizeDoiTraAccess, async (req, res) 
                         JOIN dbo.DOI_TRA_PHOI_LOI_PLAN planRow ON planRow.PhieuId=phoiRow.PhieuId
                         JOIN dbo.DOI_TRA_PHOI_LOI_PHOI_LXVT_TRUY_NGUYEN traceRow ON traceRow.PhoiId=phoiRow.Id
                         LEFT JOIN dbo.DM_BO_PHAN sourceDepartment
-                          ON sourceDepartment.Id=traceRow.DonViTaoPhoiId AND ISNULL(sourceDepartment.TrangThai,1)=1
+                          ON sourceDepartment.Id=traceRow.DonViTaoPhoiSourceId
+                         AND traceRow.DonViTaoPhoiSource=N'NOI_BO' AND ISNULL(sourceDepartment.TrangThai,1)=1
+                        LEFT JOIN TAG_System.dbo.DM_BoPhan externalDepartment
+                          ON externalDepartment.ID_BoPhan=traceRow.DonViTaoPhoiSourceId
+                         AND traceRow.DonViTaoPhoiSource=N'TAG_SYSTEM'
+                         AND externalDepartment.SuDung=1 AND externalDepartment.TonTai=1 AND externalDepartment.ID_DonVi=32
+                        LEFT JOIN TAG_QTKD.dbo.DM_NhaCungCap supplier
+                          ON supplier.ID_NhaCungCap=traceRow.DonViTaoPhoiSourceId
+                         AND traceRow.DonViTaoPhoiSource=N'NHA_CUNG_CAP'
+                         AND supplier.SuDung=1 AND supplier.TonTai=1
                         WHERE phoiRow.PhieuId=@PhieuId
-                          AND sourceDepartment.Id IS NULL
+                          AND sourceDepartment.Id IS NULL AND externalDepartment.ID_BoPhan IS NULL
+                          AND supplier.ID_NhaCungCap IS NULL
                     ) THROW 52118, N'Đơn vị tạo phôi không còn hoạt động.', 1;
                     IF EXISTS (
                         SELECT 1 FROM dbo.DOI_TRA_PHOI_LOI_PHOI phoiRow

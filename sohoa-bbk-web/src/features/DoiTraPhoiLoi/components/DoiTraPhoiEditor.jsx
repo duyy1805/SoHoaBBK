@@ -47,7 +47,7 @@ const defectiveQuantity = (item) => (item.defects || []).reduce(
 const itemKey = (item) => `${sourceTypeOf(item)}:${sourceIdOf(item)}`;
 const issueTraceComplete = (trace) => Boolean(
     (trace.lotSanXuat ?? trace.LotSanXuat)
-    && (trace.donViTaoPhoiId ?? trace.DonViTaoPhoiId)
+    && (trace.donViTaoPhoiSourceId ?? trace.DonViTaoPhoiSourceId ?? trace.donViTaoPhoiId ?? trace.DonViTaoPhoiId)
     && (trace.ngayTaoPhoi ?? trace.NgayTaoPhoi)
     && (trace.toSanXuat ?? trace.ToSanXuat)
     && (trace.congNhanSanXuat ?? trace.CongNhanSanXuat)
@@ -78,14 +78,19 @@ const toDraft = (item, defaultLot = '', requireLxvt = true) => {
         manualLxvtKey: trace.ManualLxvtKey || trace.manualLxvtKey || newManualLxvtKey(),
         soLenhXuatVT: trace.SoLenhXuatVT || trace.soLenhXuatVT || '',
         lotSanXuat: trace.LotSanXuat || '', dauTuan: trace.DauTuan || '',
-        donViTaoPhoiId: trace.DonViTaoPhoiId || '', ngayTaoPhoi: String(trace.NgayTaoPhoi || '').slice(0, 10),
+        donViTaoPhoiId: trace.DonViTaoPhoiId || '',
+        donViTaoPhoiSource: trace.DonViTaoPhoiSource || 'NOI_BO',
+        donViTaoPhoiSourceId: trace.DonViTaoPhoiSourceId || trace.DonViTaoPhoiId || '',
+        ngayTaoPhoi: String(trace.NgayTaoPhoi || '').slice(0, 10),
         toSanXuat: trace.ToSanXuat || '', congNhanSanXuat: trace.CongNhanSanXuat || ''
     }));
     if (!requireLxvt && !traces.length) {
         traces = [{
             manualLxvtKey: newManualLxvtKey(), soLenhXuatVT: '',
             lotSanXuat: defaultLot || item.LotSanXuat || '', dauTuan: item.DauTuan || '',
-            donViTaoPhoiId: item.DonViTaoPhoiId || '', ngayTaoPhoi: String(item.NgayTaoPhoi || '').slice(0, 10),
+            donViTaoPhoiId: item.DonViTaoPhoiId || '',
+            donViTaoPhoiSource: 'NOI_BO', donViTaoPhoiSourceId: item.DonViTaoPhoiId || '',
+            ngayTaoPhoi: String(item.NgayTaoPhoi || '').slice(0, 10),
             toSanXuat: item.ToSanXuat || '', congNhanSanXuat: item.CongNhanSanXuat || ''
         }];
     }
@@ -209,7 +214,7 @@ const DefectEntryRow = ({ defect, groups, defects, responsibleDepartments, onPat
     </Grid></Paper>;
 };
 
-const IssueTraceCard = ({ trace, index, departments, requireLxvt, onPatch, onRemove }) => (
+const IssueTraceCard = ({ trace, index, responsibleDepartments, requireLxvt, onPatch, onRemove }) => (
     <Paper variant="outlined" sx={{ p: 1.5, borderColor: 'secondary.light' }}>
         <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1.25 }}>
             <Box sx={{ flex: 1 }}><Typography fontWeight={900}>{requireLxvt ? `Lệnh xuất vật tư ${index + 1}` : `Tem truy nguyên ${index + 1}`}</Typography><Typography variant="caption" color="text.secondary">Nhập theo thông tin trên tem</Typography></Box>
@@ -219,7 +224,7 @@ const IssueTraceCard = ({ trace, index, departments, requireLxvt, onPatch, onRem
             {requireLxvt && <Grid size={{ xs: 12, md: 4 }}><TextField required fullWidth size="small" label="Số lệnh xuất vật tư" value={trace.soLenhXuatVT} onChange={(event) => onPatch(index, { soLenhXuatVT: event.target.value })} /></Grid>}
             <Grid size={{ xs: 12, md: 4 }}><TextField required fullWidth size="small" label="Lot sản xuất" value={trace.lotSanXuat} onChange={(event) => onPatch(index, { lotSanXuat: event.target.value })} /></Grid>
             <Grid size={{ xs: 12, md: 4 }}><TextField fullWidth size="small" label="Dấu tuần" value={trace.dauTuan} onChange={(event) => onPatch(index, { dauTuan: event.target.value })} /></Grid>
-            <Grid size={{ xs: 12, md: 4 }}><Autocomplete size="small" options={departments} value={departments.find((row) => Number(row.Id) === Number(trace.donViTaoPhoiId)) || null} getOptionLabel={(row) => [row.MaBoPhan, row.TenBoPhan].filter(Boolean).join(' — ')} onChange={(_, value) => onPatch(index, { donViTaoPhoiId: value?.Id || '' })} renderInput={(params) => <TextField {...params} required label="Đơn vị tạo phôi" />} /></Grid>
+            <Grid size={{ xs: 12, md: 4 }}><Autocomplete size="small" options={responsibleDepartments} filterOptions={filterResponsibleOptions} value={responsibleDepartments.find((row) => row.source === (trace.donViTaoPhoiSource || 'NOI_BO') && Number(row.sourceId) === Number(trace.donViTaoPhoiSourceId || trace.donViTaoPhoiId)) || null} isOptionEqualToValue={(a, b) => a.key === b.key} getOptionKey={(row) => row.key} getOptionLabel={responsibleOptionLabel} onChange={(_, value) => onPatch(index, { donViTaoPhoiSource: value?.source || '', donViTaoPhoiSourceId: value?.sourceId || '', donViTaoPhoiId: value?.source === 'NOI_BO' ? value.sourceId : '' })} renderInput={(params) => <TextField {...params} required label="Đơn vị tạo phôi" />} /></Grid>
             <Grid size={{ xs: 12, md: 4 }}><TextField required fullWidth size="small" type="date" label="Ngày tạo phôi" value={trace.ngayTaoPhoi} onChange={(event) => onPatch(index, { ngayTaoPhoi: event.target.value })} slotProps={{ inputLabel: { shrink: true } }} /></Grid>
             <Grid size={{ xs: 12, md: 4 }}><TextField required fullWidth size="small" label="Tổ sản xuất" value={trace.toSanXuat} onChange={(event) => onPatch(index, { toSanXuat: event.target.value })} /></Grid>
             <Grid size={{ xs: 12, md: 4 }}><TextField required fullWidth size="small" label="Công nhân sản xuất" value={trace.congNhanSanXuat} onChange={(event) => onPatch(index, { congNhanSanXuat: event.target.value })} /></Grid>
@@ -244,7 +249,6 @@ export default function DoiTraPhoiEditor({ mode = 'inspection', phieuId, phieu, 
     const [options, setOptions] = useState([]);
     const [groups, setGroups] = useState([]);
     const [defects, setDefects] = useState([]);
-    const [departments, setDepartments] = useState([]);
     const [responsibleDepartments, setResponsibleDepartments] = useState([]);
     const [draft, setDraft] = useState(() => items.map((item) => toDraft(item, defaultLot, requireLxvt)));
     const visibleItems = editing ? draft : items;
@@ -270,7 +274,7 @@ export default function DoiTraPhoiEditor({ mode = 'inspection', phieuId, phieu, 
             ]);
             setOptions(p.data?.materials || []); setGroups(g.data || []); setDefects(d.data || []);
             const responsibilityMap = new Map((t.data?.responsibleDepartments || []).map((item) => [`${item.source}:${item.sourceId}`, item]));
-            setDepartments(t.data?.departments || []); setResponsibleDepartments([...responsibilityMap.values()]);
+            setResponsibleDepartments([...responsibilityMap.values()]);
         } catch (error) { window.alert(error.response?.data?.message || 'Không tải được danh sách phôi hoặc lỗi.'); }
         finally { setLoadingLookups(false); }
     };
@@ -297,7 +301,7 @@ export default function DoiTraPhoiEditor({ mode = 'inspection', phieuId, phieu, 
     const addIssueTrace = () => patchItem({
         issueTraceabilities: [...selectedItem.issueTraceabilities, {
             manualLxvtKey: newManualLxvtKey(), soLenhXuatVT: '', lotSanXuat: defaultLot,
-            dauTuan: '', donViTaoPhoiId: '', ngayTaoPhoi: '', toSanXuat: '', congNhanSanXuat: ''
+            dauTuan: '', donViTaoPhoiId: '', donViTaoPhoiSource: '', donViTaoPhoiSourceId: '', ngayTaoPhoi: '', toSanXuat: '', congNhanSanXuat: ''
         }]
     });
     const patchIssueTrace = (index, patch) => patchItem({ issueTraceabilities: selectedItem.issueTraceabilities.map((trace, currentIndex) => currentIndex === index ? { ...trace, ...patch } : trace) });
@@ -456,7 +460,7 @@ export default function DoiTraPhoiEditor({ mode = 'inspection', phieuId, phieu, 
                     </Stack> : readDefects.length ? <Stack spacing={1}>{defectGroupsByIssue.map((issueGroup) => <Paper key={issueGroup.issueId || 'NO_ISSUE'} variant="outlined" sx={{ p: 1.25 }}><Typography fontWeight={900} color={issueGroup.issueId ? 'secondary.main' : 'warning.main'}>{issueGroup.issue ? (requireLxvt ? `LXVT ${issueGroup.issue.SoLenhXuatVT}` : `Tem truy nguyên ${selectedIssueOptions.findIndex((item) => item.manualLxvtKey === issueGroup.issueId) + 1}`) : (requireLxvt ? 'Không có LXVT' : 'Không có tem truy nguyên')}</Typography><Stack spacing={1} sx={{ mt: 1 }}>{issueGroup.entries.map(({ defect }) => <Box key={defect.Id}><Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }}><Chip size="small" color="primary" label={defect.TenNhomLoi} /><Typography variant="body2" fontWeight={700} sx={{ flex: 1 }}>{[defect.MaLoi, defect.TenLoi].filter(Boolean).join(' — ')}</Typography><Chip size="small" color="error" variant="outlined" label={`SL ${defect.SoLuongLoi}`} /></Stack><Typography variant="caption" color="text.secondary">Bộ phận/nhà thầu/nhà cung cấp gây lỗi: {responsibleLabel(defect) || '---'}</Typography>{defect.GhiChu && <Typography variant="caption" display="block" color="text.secondary">{defect.GhiChu}</Typography>}</Box>)}</Stack></Paper>)}</Stack> : <Alert severity="info">Chưa cập nhật nhóm lỗi/lỗi.</Alert>)}
                     {detailTab === 'trace' && (editing ? <Stack spacing={2}>
                         <Alert severity="info">{requireLxvt ? 'Nhập một hoặc nhiều LXVT. Mỗi lệnh có tem truy nguyên và các lỗi riêng.' : 'Nhập một hoặc nhiều tem truy nguyên. Mỗi tem có các lỗi riêng.'}</Alert>
-                        {selectedItem.issueTraceabilities.map((trace, index) => <IssueTraceCard key={trace.manualLxvtKey} trace={trace} index={index} departments={departments} requireLxvt={requireLxvt} onPatch={patchIssueTrace} onRemove={removeIssueTrace} />)}
+                        {selectedItem.issueTraceabilities.map((trace, index) => <IssueTraceCard key={trace.manualLxvtKey} trace={trace} index={index} responsibleDepartments={responsibleDepartments} requireLxvt={requireLxvt} onPatch={patchIssueTrace} onRemove={removeIssueTrace} />)}
                         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}><Button variant="outlined" startIcon={<AddIcon />} onClick={addIssueTrace}>{requireLxvt ? 'Thêm LXVT' : 'Thêm tem truy nguyên'}</Button><Button variant="contained" disabled={!selectedItem.issueTraceabilities.length} onClick={() => setDetailTab('defects')}>Tiếp tục nhập dạng lỗi</Button></Stack>
                     </Stack> : selectedItem.issueTraceabilities?.length ? <Stack spacing={1.25}>{selectedItem.issueTraceabilities.map((trace, index) => <Paper key={trace.ManualLxvtKey || trace.Id} variant="outlined" sx={{ p: 1.5 }}><Typography fontWeight={900}>{requireLxvt ? `LXVT ${trace.SoLenhXuatVT}` : `Tem truy nguyên ${index + 1}`}</Typography><Grid container spacing={1.5} sx={{ mt: 0.5 }}>{[['Lot sản xuất', trace.LotSanXuat], ['Dấu tuần', trace.DauTuan], ['Đơn vị tạo phôi', trace.TenDonViTaoPhoi], ['Ngày tạo phôi', String(trace.NgayTaoPhoi || '').slice(0, 10)], ['Tổ sản xuất', trace.ToSanXuat], ['Công nhân sản xuất', trace.CongNhanSanXuat]].map(([label, value]) => <Grid key={label} size={{ xs: 12, sm: 6, md: 4 }}><Typography variant="caption" color="text.secondary">{label}</Typography><Typography variant="body2" fontWeight={700}>{value || '---'}</Typography></Grid>)}</Grid></Paper>)}</Stack> : <Alert severity="info">{requireLxvt ? 'Chưa nhập lệnh xuất vật tư.' : 'Chưa nhập tem truy nguyên.'}</Alert>)}
                 </Box>
