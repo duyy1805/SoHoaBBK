@@ -1,5 +1,15 @@
 # Repository Agent Notes
 
+## SQL Server Migrations
+
+- When a migration adds a column and then references it in a constraint, index,
+  query, or update, compile the dependent statement after the `ALTER TABLE`.
+  Use a separate `GO` batch where the SQL client supports it, or execute the
+  dependent statement with `sys.sp_executesql` inside the transaction. SQL
+  Server can otherwise report `Invalid column name` while compiling the batch.
+- Check the target database in the SQL client before running a migration, and
+  make migrations safe to retry when practical.
+
 ## Mobile Forms And Keyboard
 
 - Every mobile screen or modal containing a `TextInput` must account for the

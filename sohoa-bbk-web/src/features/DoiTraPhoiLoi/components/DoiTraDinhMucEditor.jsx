@@ -7,7 +7,7 @@ import {
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined';
 import TaskAltOutlinedIcon from '@mui/icons-material/TaskAltOutlined';
 import {
-    confirmDoiTraSoLuong, getDoiTraIssueOptions, saveDoiTraSoLuong
+    confirmDoiTraSoLuong, getDoiTraIssueOptions, reviewDoiTraHieuSuat, saveDoiTraSoLuong
 } from '../../../api/doiTraPhoiLoi.api';
 import {
     doiTraDefectiveSetQuantity, doiTraPhoiCount, formatDoiTraQuantity
@@ -121,6 +121,9 @@ const createDraft = (phoiItems, savedItems) => {
         return {
             sourceVatTuId: material.sourceVatTuId,
             soLuongDoiTra: saved.SoLuongDoiTra ?? '',
+            hieuSuatSoDo: saved.HieuSuatSoDo ?? '',
+            reviewDecision: saved.HieuSuatB7Decision || null,
+            reviewReason: saved.HieuSuatB7Reason || '',
             ghiChu: saved.GhiChu || '',
             unit: saved.TenDonViTinh || material.currentUnit || '',
             material
@@ -129,7 +132,7 @@ const createDraft = (phoiItems, savedItems) => {
 };
 
 export default function DoiTraDinhMucEditor({
-    phieu, phoiItems = [], dinhMucItems = [], canEdit, canConfirm, onChanged, onDirtyChange
+    phieu, phoiItems = [], dinhMucItems = [], canEdit, canConfirm, canReviewLowYield, onChanged, onDirtyChange
 }) {
     const [draft, setDraft] = useState(() => createDraft(phoiItems, dinhMucItems));
     const [dirty, setDirty] = useState(false);
@@ -151,7 +154,10 @@ export default function DoiTraDinhMucEditor({
     useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
     useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
-    const complete = useMemo(() => draft.length > 0 && draft.every((item) => Number(item.soLuongDoiTra) > 0), [draft]);
+    const complete = useMemo(() => draft.length > 0 && draft.every((item) =>
+        Number(item.soLuongDoiTra) > 0 && Number(item.hieuSuatSoDo) > 0
+        && Number(item.hieuSuatSoDo) <= 100
+        && (Number(item.hieuSuatSoDo) >= 75 || item.reviewDecision === 'APPROVED')), [draft]);
     const duplicateDepartmentIds = useMemo(() => {
         const labelCounts = new Map();
         departments.forEach((option) => {
@@ -173,11 +179,16 @@ export default function DoiTraDinhMucEditor({
             || Math.abs(Number(item.soLuongDoiTra) * 1000 - Math.round(Number(item.soLuongDoiTra) * 1000)) > 1e-7
         ));
         if (invalid) return window.alert('Số lượng đổi trả phải lớn hơn 0 và có tối đa 3 chữ số thập phân.');
+        if (draft.some((item) => item.hieuSuatSoDo !== '' && (
+            !Number.isFinite(Number(item.hieuSuatSoDo)) || Number(item.hieuSuatSoDo) <= 0
+            || Number(item.hieuSuatSoDo) > 100 || Math.round(Number(item.hieuSuatSoDo) * 100) !== Number(item.hieuSuatSoDo) * 100
+        ))) return window.alert('Hiệu suất sơ đồ phải lớn hơn 0%, không quá 100% và có tối đa 2 chữ số thập phân.');
         try {
             setSaving(true);
             await saveDoiTraSoLuong(phieu.Id, phieu.RowVersion, draft.map((item) => ({
                 sourceVatTuId: item.sourceVatTuId,
                 soLuongDoiTra: item.soLuongDoiTra === '' ? null : Number(item.soLuongDoiTra),
+                hieuSuatSoDo: item.hieuSuatSoDo === '' ? null : Number(item.hieuSuatSoDo),
                 ghiChu: item.ghiChu
             })));
             setDirty(false);
@@ -189,9 +200,24 @@ export default function DoiTraDinhMucEditor({
         }
     };
 
+    const review = async (item, decision) => {
+        if (dirty) return window.alert('Vui lòng lưu nháp trước khi B7 xử lý hiệu suất sơ đồ.');
+        const reason = decision === 'RETURNED' ? window.prompt('Nhập lý do trả lại để xưởng biết cần điều chỉnh:')?.trim() : null;
+        if (decision === 'RETURNED' && !reason) return;
+        try {
+            setSaving(true);
+            await reviewDoiTraHieuSuat(phieu.Id, item.sourceVatTuId, phieu.RowVersion, decision, reason);
+            await onChanged?.();
+        } catch (error) {
+            window.alert(error.response?.data?.message || 'Không xử lý được hiệu suất sơ đồ.');
+        } finally {
+            setSaving(false);
+        }
+    };
+
     const openDepartmentDialog = async () => {
         if (dirty) return window.alert('Vui lòng lưu nháp số lượng đổi trả trước khi xác nhận.');
-        if (!complete) return window.alert('Vui lòng nhập số lượng đổi trả cho tất cả vật tư.');
+        if (!complete) return window.alert('Vui lòng nhập số mét và hiệu suất sơ đồ cho tất cả vật tư; hiệu suất dưới 75% cần B7 xác nhận.');
         try {
             setDepartmentLoading(true);
             const response = await getDoiTraIssueOptions(phieu.Id);
@@ -246,7 +272,7 @@ export default function DoiTraDinhMucEditor({
                 <Table size="small">
                     <TableHead><TableRow sx={{ bgcolor: '#f8fafc' }}>
                         <TableCell sx={{ minWidth: 460 }}>Vật tư / số lỗi từng chi tiết trong bộ</TableCell><TableCell align="right">Số bộ lỗi</TableCell>
-                        <TableCell sx={{ minWidth: 170 }}>Số lượng đổi trả</TableCell><TableCell>ĐVT</TableCell>
+                        <TableCell sx={{ minWidth: 170 }}>Số lượng đổi trả</TableCell><TableCell sx={{ minWidth: 155 }}>Hiệu suất sơ đồ (%)</TableCell><TableCell sx={{ minWidth: 210 }}>B7 xử lý dưới 75%</TableCell><TableCell>ĐVT</TableCell>
                         <TableCell sx={{ minWidth: 220 }}>Ghi chú</TableCell>
                     </TableRow></TableHead>
                     <TableBody>{draft.map((item, index) => <TableRow key={item.sourceVatTuId}>
@@ -260,6 +286,12 @@ export default function DoiTraDinhMucEditor({
                                 <Typography variant="caption" color="text.secondary">Cao nhất sau quy đổi từ {item.material.phoiItems.length} chi tiết</Typography>
                             </TableCell>
                             <TableCell><TextField fullWidth size="small" type="number" value={item.soLuongDoiTra} disabled={!canEdit} inputProps={{ min: 0.001, step: 0.001 }} onChange={(event) => patch(index, { soLuongDoiTra: event.target.value })} /></TableCell>
+                            <TableCell><TextField fullWidth size="small" type="number" value={item.hieuSuatSoDo} disabled={!canEdit} inputProps={{ min: 0.01, max: 100, step: 0.01 }} onChange={(event) => patch(index, { hieuSuatSoDo: event.target.value, reviewDecision: null, reviewReason: '' })} /></TableCell>
+                            <TableCell>{Number(item.hieuSuatSoDo) > 0 && Number(item.hieuSuatSoDo) < 75 && <Stack spacing={0.5}>
+                                <Chip size="small" color={item.reviewDecision === 'APPROVED' ? 'success' : item.reviewDecision === 'RETURNED' ? 'error' : 'warning'} label={item.reviewDecision === 'APPROVED' ? 'B7 đã xác nhận' : item.reviewDecision === 'RETURNED' ? 'B7 đã trả lại' : 'Chờ B7 xử lý'} />
+                                {item.reviewReason && <Typography variant="caption" color="error">Lý do: {item.reviewReason}</Typography>}
+                                {canReviewLowYield && <Stack direction="row" spacing={0.5}><Button size="small" disabled={dirty || saving} onClick={() => review(item, 'APPROVED')}>Xác nhận</Button><Button size="small" color="error" disabled={dirty || saving} onClick={() => review(item, 'RETURNED')}>Trả lại</Button></Stack>}
+                            </Stack>}</TableCell>
                             <TableCell>{item.unit || '---'}</TableCell>
                             <TableCell><TextField fullWidth size="small" value={item.ghiChu} disabled={!canEdit} onChange={(event) => patch(index, { ghiChu: event.target.value })} /></TableCell>
                         </TableRow>)}</TableBody>

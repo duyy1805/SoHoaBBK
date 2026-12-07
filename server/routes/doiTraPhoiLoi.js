@@ -33,9 +33,10 @@ const {
 
 const router = express.Router();
 const RETURN_QUANTITY_PERMISSION = 'NHAP_SO_MET_DOI_PHOI_LOI';
+const LOW_YIELD_PERMISSION = 'DUYET_HIEU_SUAT_SO_DO_DOI_PHOI_LOI';
 const VIEW_PERMISSIONS = [
     'THUC_HIEN_KIEM', 'XEM_PHIEU_KIEM', 'XAC_NHAN_KHO_SXBT', 'GHI_THE_KHO',
-    RETURN_QUANTITY_PERMISSION
+    RETURN_QUANTITY_PERMISSION, LOW_YIELD_PERMISSION
 ];
 const MAX_PLAN_SEARCH_ROWS = 200;
 
@@ -45,6 +46,7 @@ const isAdmin = (user = {}) =>
     || (user.roles || []).some((role) => String(role || '').toUpperCase().includes('ADMIN'));
 const hasPermission = (user, code) => (user?.permissions || []).includes(code);
 const canEnterReturnQuantities = (user) => isAdmin(user) || hasPermission(user, RETURN_QUANTITY_PERMISSION);
+const canReviewLowYield = (user) => isAdmin(user) || hasPermission(user, LOW_YIELD_PERMISSION);
 const isDateOnly = (value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value || ''));
 const trimOrNull = (value) => String(value ?? '').trim() || null;
 const positiveId = (value) => {
@@ -76,9 +78,11 @@ const rowVersionBuffer = (value) => {
 const normalizeReturnQuantityItems = (value) => (Array.isArray(value) ? value : []).map((item) => {
     const raw = item?.soLuongDoiTra ?? item?.SoLuongDoiTra;
     const soLuongDoiTra = raw === '' || raw == null ? null : Number(raw);
+    const yieldRaw = item?.hieuSuatSoDo ?? item?.HieuSuatSoDo;
     return {
         sourceVatTuId: positiveId(item?.sourceVatTuId ?? item?.SourceVatTuId),
         soLuongDoiTra,
+        hieuSuatSoDo: yieldRaw === '' || yieldRaw == null ? null : Number(yieldRaw),
         ghiChu: trimOrNull(item?.ghiChu ?? item?.GhiChu)
     };
 });
@@ -1940,6 +1944,7 @@ const saveReturnQuantities = async (req, res) => {
     const items = normalizeReturnQuantityItems(req.body?.items);
     const invalid = items.some((item) => !item.sourceVatTuId
         || (item.soLuongDoiTra !== null && !isValidReturnQuantity(item.soLuongDoiTra))
+        || (item.hieuSuatSoDo !== null && (!Number.isFinite(item.hieuSuatSoDo) || item.hieuSuatSoDo <= 0 || item.hieuSuatSoDo > 100 || Math.round(item.hieuSuatSoDo * 100) !== item.hieuSuatSoDo * 100))
         || (item.ghiChu?.length || 0) > 1000);
     if (!phieuId || !rowVersion || invalid
         || new Set(items.map((item) => item.sourceVatTuId)).size !== items.length) {
@@ -1988,13 +1993,15 @@ const saveReturnQuantities = async (req, res) => {
                 CREATE TABLE #Input (
                     SourceVatTuId INT NOT NULL PRIMARY KEY,
                     SoLuongDoiTra DECIMAL(18,3) NULL,
+                    HieuSuatSoDo DECIMAL(5,2) NULL,
                     GhiChu NVARCHAR(1000) NULL
                 );
-                INSERT #Input (SourceVatTuId,SoLuongDoiTra,GhiChu)
-                SELECT sourceVatTuId,soLuongDoiTra,NULLIF(ghiChu,N'')
+                INSERT #Input (SourceVatTuId,SoLuongDoiTra,HieuSuatSoDo,GhiChu)
+                SELECT sourceVatTuId,soLuongDoiTra,hieuSuatSoDo,NULLIF(ghiChu,N'')
                 FROM OPENJSON(@ItemsJson) WITH (
                     sourceVatTuId INT '$.sourceVatTuId',
                     soLuongDoiTra DECIMAL(18,3) '$.soLuongDoiTra',
+                    hieuSuatSoDo DECIMAL(5,2) '$.hieuSuatSoDo',
                     ghiChu NVARCHAR(1000) '$.ghiChu'
                 );
 
@@ -2029,6 +2036,11 @@ const saveReturnQuantities = async (req, res) => {
                 SET MaVatTu=materialGroup.MaVatTu,QuyCachVatTu=materialGroup.QuyCachVatTu,
                     SoLuongBoLoiSnapshot=materialGroup.SoLuongBoLoi,
                     SoLuongDoiTra=inputRow.SoLuongDoiTra,
+                    HieuSuatSoDo=inputRow.HieuSuatSoDo,
+                    HieuSuatB7Decision=CASE WHEN saved.HieuSuatSoDo=inputRow.HieuSuatSoDo AND inputRow.HieuSuatSoDo<75 THEN saved.HieuSuatB7Decision ELSE NULL END,
+                    HieuSuatB7Reason=CASE WHEN saved.HieuSuatSoDo=inputRow.HieuSuatSoDo AND inputRow.HieuSuatSoDo<75 THEN saved.HieuSuatB7Reason ELSE NULL END,
+                    HieuSuatB7ReviewedBy=CASE WHEN saved.HieuSuatSoDo=inputRow.HieuSuatSoDo AND inputRow.HieuSuatSoDo<75 THEN saved.HieuSuatB7ReviewedBy ELSE NULL END,
+                    HieuSuatB7ReviewedAt=CASE WHEN saved.HieuSuatSoDo=inputRow.HieuSuatSoDo AND inputRow.HieuSuatSoDo<75 THEN saved.HieuSuatB7ReviewedAt ELSE NULL END,
                     SourceDonHangVatTuId=NULL,SourceLenhXuatVTId=NULL,
                     SourceDonViTinhId=unitRow.ID_DonViTinh,
                     TenDonViTinh=unitRow.Ten_DonViTinh,
@@ -2041,11 +2053,11 @@ const saveReturnQuantities = async (req, res) => {
                 WHERE saved.PhieuId=@PhieuId;
 
                 INSERT dbo.DOI_TRA_PHOI_LOI_VAT_TU_DINH_MUC (
-                    PhieuId,SourceVatTuId,MaVatTu,QuyCachVatTu,SoLuongBoLoiSnapshot,DinhMuc,SoLuongDoiTra,
+                    PhieuId,SourceVatTuId,MaVatTu,QuyCachVatTu,SoLuongBoLoiSnapshot,DinhMuc,SoLuongDoiTra,HieuSuatSoDo,
                     SourceDonViTinhId,TenDonViTinh,GhiChu,CreatedBy,UpdatedBy
                 )
                 SELECT @PhieuId,materialGroup.SourceVatTuId,materialGroup.MaVatTu,materialGroup.QuyCachVatTu,
-                    materialGroup.SoLuongBoLoi,NULL,inputRow.SoLuongDoiTra,
+                    materialGroup.SoLuongBoLoi,NULL,inputRow.SoLuongDoiTra,inputRow.HieuSuatSoDo,
                     unitRow.ID_DonViTinh,unitRow.Ten_DonViTinh,inputRow.GhiChu,@UserId,@UserId
                 FROM #Input inputRow
                 JOIN #Material materialGroup ON materialGroup.SourceVatTuId=inputRow.SourceVatTuId
@@ -2097,6 +2109,60 @@ const saveReturnQuantities = async (req, res) => {
 
 router.put('/:id/so-luong-doi-tra', authorizeDoiTraAccess, saveReturnQuantities);
 router.put('/:id/dinh-muc', authorizeDoiTraAccess, saveReturnQuantities);
+
+router.post('/:id/hieu-suat-so-do/:materialId/review', authorizeDoiTraAccess, async (req, res) => {
+    const phieuId = positiveId(req.params.id);
+    const materialId = positiveId(req.params.materialId);
+    const rowVersion = rowVersionBuffer(req.body?.rowVersion);
+    const decision = req.body?.decision;
+    const reason = trimOrNull(req.body?.reason);
+    if (!phieuId || !materialId || !rowVersion || !['APPROVED', 'RETURNED'].includes(decision)
+        || (decision === 'RETURNED' && !reason) || (reason?.length || 0) > 1000) {
+        return res.status(400).json({ message: 'Quyết định, lý do hoặc phiên bản dữ liệu không hợp lệ' });
+    }
+    if (!canReviewLowYield(req.user)) return res.status(403).json({ message: 'Bạn chưa có quyền duyệt hiệu suất sơ đồ' });
+    try {
+        const pool = await poolPromise;
+        if (!(await isB7Actor(pool, req.user))) return res.status(403).json({ message: 'Chỉ nhân viên B7 được xử lý hiệu suất sơ đồ' });
+        const result = await pool.request()
+            .input('PhieuId', sql.Int, phieuId)
+            .input('MaterialId', sql.Int, materialId)
+            .input('RowVersion', sql.VarBinary(8), rowVersion)
+            .input('UserId', sql.Int, userIdOf(req))
+            .input('Decision', sql.NVarChar(20), decision)
+            .input('Reason', sql.NVarChar(1000), reason)
+            .query(`
+                SET XACT_ABORT ON;
+                BEGIN TRANSACTION;
+                IF NOT EXISTS (
+                    SELECT 1 FROM dbo.DOI_TRA_PHOI_LOI phieu WITH (UPDLOCK,HOLDLOCK)
+                    JOIN dbo.DOI_TRA_PHOI_LOI_PLAN planRow ON planRow.PhieuId=phieu.Id
+                    JOIN dbo.DOI_TRA_PHOI_LOI_VAT_TU_DINH_MUC quota ON quota.PhieuId=phieu.Id
+                    WHERE phieu.Id=@PhieuId AND phieu.RowVersion=@RowVersion
+                      AND planRow.RequiresB7=1 AND quota.SourceVatTuId=@MaterialId
+                      AND quota.HieuSuatSoDo<75 AND quota.HieuSuatSoDo>0
+                      AND phieu.DinhMucTrangThai<>N'DA_XAC_NHAN'
+                      AND phieu.TrangThai<>N'DA_HUY'
+                      AND NOT EXISTS (SELECT 1 FROM dbo.DOI_TRA_PHOI_LOI_LENH_XUAT_VT issue WHERE issue.PhieuId=@PhieuId AND issue.TrangThai=N'ACTIVE')
+                ) THROW 52132,N'Phiếu đã thay đổi hoặc vật tư không cần duyệt hiệu suất.',1;
+                UPDATE dbo.DOI_TRA_PHOI_LOI_VAT_TU_DINH_MUC
+                SET HieuSuatB7Decision=@Decision,HieuSuatB7Reason=CASE WHEN @Decision=N'RETURNED' THEN @Reason ELSE NULL END,
+                    HieuSuatB7ReviewedBy=@UserId,HieuSuatB7ReviewedAt=SYSDATETIME(),UpdatedAt=SYSDATETIME()
+                WHERE PhieuId=@PhieuId AND SourceVatTuId=@MaterialId;
+                UPDATE dbo.DOI_TRA_PHOI_LOI SET UpdatedAt=SYSDATETIME() WHERE Id=@PhieuId;
+                INSERT dbo.DOI_TRA_PHOI_LOI_HISTORY(PhieuId,ActionCode,FromStatus,ToStatus,ActionBy,GhiChu)
+                SELECT Id,CASE WHEN @Decision=N'APPROVED' THEN N'APPROVE_LOW_YIELD' ELSE N'RETURN_LOW_YIELD' END,
+                    TrangThai,TrangThai,@UserId,CASE WHEN @Decision=N'RETURNED' THEN @Reason ELSE N'B7 xác nhận hiệu suất sơ đồ' END
+                FROM dbo.DOI_TRA_PHOI_LOI WHERE Id=@PhieuId;
+                COMMIT TRANSACTION;
+                SELECT Id,RowVersion FROM dbo.DOI_TRA_PHOI_LOI WHERE Id=@PhieuId;
+            `);
+        res.json(encodeBinary({ success: true, phieu: result.recordset?.[0] }));
+    } catch (error) {
+        const number = Number(error?.number || error?.originalError?.info?.number);
+        res.status(number === 52132 ? 409 : 500).json({ message: errorMessage(error, 'Không xử lý được hiệu suất sơ đồ') });
+    }
+});
 
 router.post('/:id/actions/:actionCode', authorizeDoiTraAccess, async (req, res) => {
     const phieuId = positiveId(req.params.id);
@@ -2263,6 +2329,16 @@ router.post('/:id/actions/:actionCode', authorizeDoiTraAccess, async (req, res) 
         let generatedIssues = [];
         let generatedReceipt = null;
         if (actionCode === 'B7_CONFIRM') {
+            const yieldCheck = await new sql.Request(transaction).input('PhieuId', sql.Int, phieuId).query(`
+                SELECT COUNT(*) AS PendingCount FROM dbo.DOI_TRA_PHOI_LOI_PHOI phoi
+                LEFT JOIN dbo.DOI_TRA_PHOI_LOI_VAT_TU_DINH_MUC quota
+                  ON quota.PhieuId=phoi.PhieuId AND quota.SourceVatTuId=phoi.SourceVatTuId
+                WHERE phoi.PhieuId=@PhieuId AND (quota.HieuSuatSoDo IS NULL OR quota.HieuSuatSoDo<=0
+                    OR quota.HieuSuatSoDo>100 OR (quota.HieuSuatSoDo<75 AND ISNULL(quota.HieuSuatB7Decision,N'')<>N'APPROVED'));
+            `);
+            if (Number(yieldCheck.recordset?.[0]?.PendingCount) > 0) {
+                throw Object.assign(new Error('Mọi vật tư phải có hiệu suất sơ đồ hợp lệ; vật tư dưới 75% phải được B7 xác nhận trước khi tạo lệnh xuất.'), { number: 52134 });
+            }
             generatedIssues = await createDoiTraSupplementIssues(transaction, {
                 phieuId,
                 userId: userIdOf(req),
@@ -2884,6 +2960,7 @@ router.get('/:id', authorizeDoiTraAccess, async (req, res) => {
                 canEditDinhMuc: canWorkB7 && returnQuantityEditor,
                 canSaveDinhMuc: canWorkB7 && returnQuantityEditor,
                 canConfirmDinhMuc: canWorkB7 && returnQuantityEditor,
+                canReviewLowYield: canWorkB7 && canReviewLowYield(req.user),
                 canConfirmWarehouse,
                 canCancelWarehouse,
                 canRecreateReceipt,

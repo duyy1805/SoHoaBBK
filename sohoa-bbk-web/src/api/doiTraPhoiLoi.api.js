@@ -17,6 +17,9 @@ export const createDoiTraPhoiLoi = (planSelectKeys) =>
 export const getDoiTraPhoiLoiDetail = (id) =>
     axiosClient.get(`/doi-tra-phoi-loi/${id}`);
 
+export const reviewDoiTraHieuSuat = (id, materialId, rowVersion, decision, reason) =>
+    axiosClient.post(`/doi-tra-phoi-loi/${id}/hieu-suat-so-do/${materialId}/review`, { rowVersion, decision, reason });
+
 export const cancelDoiTraPhoiLoi = (id, rowVersion) =>
     axiosClient.post(`/doi-tra-phoi-loi/${id}/cancel`, { rowVersion });
 
