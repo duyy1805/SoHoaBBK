@@ -95,26 +95,22 @@ const loadReceiptContext = async (executor, phieuId, userId, quantity, warehouse
                 WHERE processRow.ID_QuyTrinhSanXuat=@SelectedProcessId
             ) THROW 52424,N'Loại BTP đã chọn không tồn tại.',1;
 
-            DECLARE @ProductCount INT=(
-                SELECT COUNT(*)
-                FROM TAG_QLSX.dbo.KeHoachSanXuat_SanPham planProduct
-                JOIN TAG_QTKD.dbo.DonHang_SanPham orderProduct
-                  ON orderProduct.ID_DonHang_SanPham=planProduct.ID_DonHang_SanPham
-                 AND orderProduct.ID_DonHang=@OrderId AND orderProduct.TonTai=1
-                JOIN TAG_QTKD.dbo.DonHang_LoSanXuat productionLot
-                  ON productionLot.ID_DonHang_LoSanXuat=planProduct.ID_DonHang_LoSanXuat
-                 AND productionLot.ID_DonHang=@OrderId AND productionLot.TonTai=1
-                WHERE planProduct.ID_KeHoachSanXuat=@PlanId
-            );
-            IF @ProductCount<>1 THROW 52415,N'Không xác định được duy nhất BTP và lô sản xuất của kế hoạch.',1;
-
-            DECLARE @OrderProductId INT,@ProductionLotId INT;
-            SELECT @OrderProductId=planProduct.ID_DonHang_SanPham,
-                @ProductionLotId=planProduct.ID_DonHang_LoSanXuat
+            -- ERP uses 0 when the plan has no product or lot assignment.
+            DECLARE @ProductCount INT,@OrderProductId INT,@ProductionLotId INT;
+            SELECT @ProductCount=COUNT(*),
+                @OrderProductId=MIN(planProduct.ID_DonHang_SanPham),
+                @ProductionLotId=MIN(planProduct.ID_DonHang_LoSanXuat)
             FROM TAG_QLSX.dbo.KeHoachSanXuat_SanPham planProduct
-            JOIN TAG_QTKD.dbo.DonHang_SanPham orderProduct
+            LEFT JOIN TAG_QTKD.dbo.DonHang_SanPham orderProduct
               ON orderProduct.ID_DonHang_SanPham=planProduct.ID_DonHang_SanPham
-            WHERE planProduct.ID_KeHoachSanXuat=@PlanId;
+             AND orderProduct.ID_DonHang=@OrderId AND orderProduct.TonTai=1
+            LEFT JOIN TAG_QTKD.dbo.DonHang_LoSanXuat productionLot
+              ON productionLot.ID_DonHang_LoSanXuat=planProduct.ID_DonHang_LoSanXuat
+             AND productionLot.ID_DonHang=@OrderId AND productionLot.TonTai=1
+            WHERE planProduct.ID_KeHoachSanXuat=@PlanId
+              AND (planProduct.ID_DonHang_SanPham=0 OR orderProduct.ID_DonHang_SanPham IS NOT NULL)
+              AND (planProduct.ID_DonHang_LoSanXuat=0 OR productionLot.ID_DonHang_LoSanXuat IS NOT NULL);
+            IF @ProductCount<>1 THROW 52415,N'Không xác định được duy nhất BTP và lô sản xuất của kế hoạch.',1;
 
             DECLARE @ErpAccountCount INT=(SELECT COUNT(*) FROM dbo.USERS localUser
                 JOIN TAG_System.dbo.TaiKhoanDangNhap externalAccount

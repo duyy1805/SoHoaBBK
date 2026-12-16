@@ -33,6 +33,30 @@ const buildMetric = (current, previous) => ({
     trend: calculatePercentTrend(toNumber(current), toNumber(previous))
 });
 
+router.get('/products', authenticateToken, async (req, res) => {
+    const search = String(req.query.q || '').trim().slice(0, 100);
+    const selectedId = asPositiveInteger(req.query.id);
+    if (!search && !selectedId) return res.json({ items: [] });
+    try {
+        const pool = await poolPromise;
+        const result = await pool.request()
+            .input('Search', sql.NVarChar(100), search)
+            .input('SelectedId', sql.Int, selectedId)
+            .query(`SELECT TOP (30) Id,MaSanPham,TenSanPham
+                FROM dbo.DM_SAN_PHAM
+                WHERE ISNULL(TrangThai,1)=1
+                  AND ((@SelectedId IS NOT NULL AND Id=@SelectedId)
+                    OR (@SelectedId IS NULL AND @Search<>N'' AND
+                        (MaSanPham LIKE N'%' + @Search + N'%' OR TenSanPham LIKE N'%' + @Search + N'%')))
+                ORDER BY CASE WHEN @SelectedId IS NOT NULL OR MaSanPham=@Search THEN 0 ELSE 1 END,
+                    MaSanPham,Id;`);
+        res.json({ items: result.recordset || [] });
+    } catch (error) {
+        console.error('Get dashboard products error:', error);
+        res.status(500).json({ message: 'Không tìm được sản phẩm' });
+    }
+});
+
 router.get("/overview", authenticateToken, async (req, res) => {
     try {
         const today = new Date();
@@ -228,7 +252,6 @@ router.get("/overview", authenticateToken, async (req, res) => {
 
             SELECT Id,MaLoai,TenLoai FROM dbo.DM_LOAI_KIEM ORDER BY TenLoai;
             SELECT Id,MaBoPhan,TenBoPhan FROM dbo.DM_BO_PHAN WHERE ISNULL(TrangThai,1)=1 ORDER BY TenBoPhan;
-            SELECT Id,MaSanPham,TenSanPham FROM dbo.DM_SAN_PHAM WHERE ISNULL(TrangThai,1)=1 ORDER BY TenSanPham;
         `);
 
         const raw = result.recordsets?.[0]?.[0] || {};
@@ -282,7 +305,7 @@ router.get("/overview", authenticateToken, async (req, res) => {
             filterOptions: {
                 inspectionTypes: result.recordsets?.[10] || [],
                 departments: result.recordsets?.[11] || [],
-                products: result.recordsets?.[12] || []
+                products: []
             }
         });
     } catch (err) {

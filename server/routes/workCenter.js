@@ -52,12 +52,14 @@ const listStandaloneRecords = async (pool, user, managedDepartmentIds) => {
         });
     };
 
-    for (const departmentId of managedDepartmentIds) {
-        const result = await pool.request()
+    const departmentResults = await Promise.all(managedDepartmentIds.map((departmentId) =>
+        pool.request()
             .input("UserId", sql.Int, user.userId)
             .input("BoPhanId", sql.Int, departmentId)
             .input("IsDepartmentLead", sql.Bit, hasRole(user, "TP_BP"))
-            .execute("sp_PhieuXuLyKPH_GetList");
+            .execute("sp_PhieuXuLyKPH_GetList")
+    ));
+    for (const result of departmentResults) {
         (result.recordset || []).forEach(mergePersonalizedRow);
     }
 
@@ -150,6 +152,21 @@ const getRecordType = (item) => {
     return item.MauPhieuVersion === "V01" ? "KPH_V01" : "BIEN_BAN_V00";
 };
 
+const DONE_STATUSES = new Set(['HOAN_TAT', 'HOAN_THANH', 'DA_XAC_NHAN', 'BB_SXBT_HOAN_TAT']);
+const recentStart = () => {
+    const date = new Date();
+    date.setHours(0, 0, 0, 0);
+    date.setDate(date.getDate() - 13);
+    return date.getTime();
+};
+const needsWorkCenterSummary = (row, startAt) => {
+    if (!DONE_STATUSES.has(String(row.TrangThai || '').toUpperCase())) return true;
+    const date = row.CompletedAt || row.ListSortAt || row.FollowUpReadyAt || row.CreatedAt;
+    if (!date) return true;
+    const timestamp = new Date(date).getTime();
+    return !Number.isFinite(timestamp) || timestamp >= startAt;
+};
+
 router.get("/", authenticateToken, async (req, res) => {
     try {
         const pool = await poolPromise;
@@ -163,7 +180,10 @@ router.get("/", authenticateToken, async (req, res) => {
         const rowsById = new Map();
         normalRows.forEach((row) => rowsById.set(Number(row.BienBanId), row));
         standaloneRows.forEach((row) => rowsById.set(Number(row.BienBanId), row));
-        const ids = [...rowsById.keys()].filter((id) => Number.isInteger(id) && id > 0);
+        const startAt = recentStart();
+        const ids = [...rowsById.entries()]
+            .filter(([id, row]) => Number.isInteger(id) && id > 0 && needsWorkCenterSummary(row, startAt))
+            .map(([id]) => id);
         const dtpResult = await pool.request()
             .input('UserId', sql.Int, Number(req.user.userId) || null)
             .input('ManagedIds', sql.NVarChar(sql.MAX), managedDepartmentIds.join(','))
@@ -177,8 +197,11 @@ router.get("/", authenticateToken, async (req, res) => {
                     THEN defectSummary.TotalDefectQuantity*100.0/inspectionSummary.InspectionQuantity
                     ELSE NULL END AS DECIMAL(18,2)) AS DefectRate,
                 departmentSummary.DepartmentProgressJson,
-                CAST(CASE WHEN p.NguoiLapId=@UserId OR EXISTS(SELECT 1 FROM dbo.DOI_TRA_PHOI_LOI_KPH_Y_KIEN opinion
-                    WHERE opinion.PhieuId=p.Id AND opinion.IsActive=1 AND opinion.BoPhanId IN(SELECT TRY_CONVERT(INT,value) FROM STRING_SPLIT(@ManagedIds,',')))
+                CAST(CASE WHEN (p.NguoiLapId=@UserId AND p.TrangThai IN(N'CHO_THIET_LAP_KPH',N'CHO_XAC_NHAN_CUOI_KPH'))
+                    OR (p.TrangThai=N'CHO_Y_KIEN_KPH' AND EXISTS(SELECT 1 FROM dbo.DOI_TRA_PHOI_LOI_KPH_Y_KIEN opinion
+                        WHERE opinion.PhieuId=p.Id AND opinion.IsActive=1
+                          AND opinion.BoPhanId IN(SELECT TRY_CONVERT(INT,value) FROM STRING_SPLIT(@ManagedIds,','))
+                          AND ISNULL(opinion.ConfirmedReviewRound,0)<>ISNULL(p.ReviewRound,1)))
                     OR (ISNULL(p.DinhMucTrangThai,N'CHUA_NHAP')<>N'DA_XAC_NHAN' AND EXISTS(
                         SELECT 1 FROM dbo.USERS actor JOIN dbo.DM_BO_PHAN department ON department.Id=actor.BoPhanId
                         WHERE actor.Id=@UserId AND UPPER(LTRIM(RTRIM(department.MaBoPhan)))=N'B7'))
@@ -207,15 +230,24 @@ router.get("/", authenticateToken, async (req, res) => {
                     FOR JSON PATH) AS DepartmentProgressJson) departmentSummary
               WHERE p.TrangThai IN(N'CHO_THIET_LAP_KPH',N'CHO_Y_KIEN_KPH',N'CHO_XAC_NHAN_CUOI_KPH',
                     N'CHO_BGD_XAC_NHAN',N'CHO_THEO_DOI',N'KPH_HOAN_TAT_CHO_B7',N'KPH_HOAN_TAT_CHO_KHO')
-                AND EXISTS(SELECT 1 FROM dbo.DOI_TRA_PHOI_LOI_KPH_Y_KIEN opinion
+                AND ((p.NguoiLapId=@UserId AND p.TrangThai IN(N'CHO_THIET_LAP_KPH',N'CHO_XAC_NHAN_CUOI_KPH'))
+                OR (p.TrangThai=N'CHO_Y_KIEN_KPH' AND EXISTS(
+                    SELECT 1 FROM dbo.DOI_TRA_PHOI_LOI_KPH_Y_KIEN opinion
                     WHERE opinion.PhieuId=p.Id AND opinion.IsActive=1
-                    AND ISNULL(opinion.ConfirmedReviewRound,0)<>ISNULL(p.ReviewRound,1))
-                AND (@CanViewAll=1 OR p.NguoiLapId=@UserId
+                      AND opinion.BoPhanId IN(SELECT TRY_CONVERT(INT,value) FROM STRING_SPLIT(@ManagedIds,','))
+                      AND ISNULL(opinion.ConfirmedReviewRound,0)<>ISNULL(p.ReviewRound,1)))
                 OR (ISNULL(p.DinhMucTrangThai,N'CHUA_NHAP')<>N'DA_XAC_NHAN' AND EXISTS(
                     SELECT 1 FROM dbo.USERS actor JOIN dbo.DM_BO_PHAN department ON department.Id=actor.BoPhanId
                     WHERE actor.Id=@UserId AND UPPER(LTRIM(RTRIM(department.MaBoPhan)))=N'B7'))
-                OR EXISTS(SELECT 1 FROM dbo.DOI_TRA_PHOI_LOI_KPH_Y_KIEN opinion WHERE opinion.PhieuId=p.Id AND opinion.IsActive=1
-                    AND opinion.BoPhanId IN(SELECT TRY_CONVERT(INT,value) FROM STRING_SPLIT(@ManagedIds,','))))`);
+                OR (p.TrangThai=N'CHO_BGD_XAC_NHAN' AND @CanViewAll=1)
+                OR (@CanViewAll=1 AND NOT EXISTS(
+                    SELECT 1 FROM dbo.DOI_TRA_PHOI_LOI_KPH_Y_KIEN myOpinion
+                    WHERE myOpinion.PhieuId=p.Id AND myOpinion.IsActive=1
+                      AND myOpinion.BoPhanId IN(SELECT TRY_CONVERT(INT,value) FROM STRING_SPLIT(@ManagedIds,','))
+                      AND ISNULL(myOpinion.ConfirmedReviewRound,0)=ISNULL(p.ReviewRound,1))
+                    AND EXISTS(SELECT 1 FROM dbo.DOI_TRA_PHOI_LOI_KPH_Y_KIEN pending
+                        WHERE pending.PhieuId=p.Id AND pending.IsActive=1
+                          AND ISNULL(pending.ConfirmedReviewRound,0)<>ISNULL(p.ReviewRound,1))))`);
         const dtpItems = (dtpResult.recordset || []).map((item) => {
             let departmentProgress = [];
             try {

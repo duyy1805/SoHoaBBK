@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-    Alert, Box, Button, CircularProgress, Menu, MenuItem, Stack, Typography
+    Alert, Box, Button, CircularProgress, Menu, MenuItem, Pagination, Stack, Typography
 } from "@mui/material";
 import HistoryOutlinedIcon from "@mui/icons-material/HistoryOutlined";
 import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
@@ -17,6 +17,7 @@ import {
 import { decodeToken } from "../../utils/auth";
 
 const RECENT_DAYS = 14;
+const PAGE_SIZE = 25;
 const filterDefaults = { q: "", work: "action", type: "all", quick: "", department: "all", status: "all", from: "", to: "", sort: "newest", advanced: false };
 
 export default function WorkCenterPage() {
@@ -27,6 +28,7 @@ export default function WorkCenterPage() {
     const [error, setError] = useState("");
     const [legacyAnchor, setLegacyAnchor] = useState(null);
     const [now, setNow] = useState(() => Date.now());
+    const [page, setPage] = useState(1);
     const currentUser = useMemo(() => decodeToken() || {}, []);
 
     const filters = useMemo(() => ({
@@ -64,6 +66,7 @@ export default function WorkCenterPage() {
     }, [searchParams, setSearchParams]);
 
     const updateParam = (key, value) => {
+        if (key !== 'preview') setPage(1);
         setSearchParams((current) => {
             const next = new URLSearchParams(current);
             const defaultValue = filterDefaults[key];
@@ -75,6 +78,7 @@ export default function WorkCenterPage() {
     };
 
     const selectSummary = (key) => {
+        setPage(1);
         setSearchParams((current) => {
             const next = new URLSearchParams(current);
             next.delete("page");
@@ -141,6 +145,9 @@ export default function WorkCenterPage() {
         if (filters.work !== "all" && getWorkBucket(item, currentUser) !== filters.work) return false;
         return true;
     }), filters.sort, now), [currentUser, filteredBeforeWork, filters.sort, filters.work, now]);
+    const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+    const visiblePage = Math.min(page, pageCount);
+    const pageItems = filtered.slice((visiblePage - 1) * PAGE_SIZE, visiblePage * PAGE_SIZE);
 
     const previewRecord = recentItems.find((item) => item.recordKey === previewKey) || null;
     const previewOpen = Boolean(previewRecord);
@@ -176,10 +183,10 @@ export default function WorkCenterPage() {
                     <WorkCenterFilters filters={filters} onChange={updateParam} departments={departments} statuses={statuses} workCounts={workCounts}
                         onExport={() => exportWorkCenterCsv(filtered)} resultCount={filtered.length} />
                     {loading ? <Stack alignItems="center" sx={{ py: 8 }}><CircularProgress /><Typography color="text.secondary" sx={{ mt: 1 }}>Đang tải hồ sơ...</Typography></Stack> : filtered.length ? (
-                        <Stack spacing={0.75}>{filtered.map((item) => (
+                        <Stack spacing={0.75}>{pageItems.map((item) => (
                             <WorkCenterRecordCard key={item.recordKey} item={item} now={now} compact={previewOpen} selected={item.recordKey === previewKey}
                                 onOpen={(record) => updateParam("preview", record.recordKey)} onOpenDetail={(record) => navigate(record.detailRoute)} />
-                        ))}</Stack>
+                        ))}{pageCount > 1 && <Pagination count={pageCount} page={visiblePage} onChange={(_, value) => setPage(value)} sx={{ alignSelf: 'center', py: 1 }} />}</Stack>
                     ) : <Alert severity="info">Không có hồ sơ phù hợp trong 14 ngày gần nhất.</Alert>}
                 </Stack>
                 {previewOpen && <WorkCenterPreviewDrawer record={previewRecord} now={now} onClose={() => updateParam("preview", "")} onListChanged={load} />}

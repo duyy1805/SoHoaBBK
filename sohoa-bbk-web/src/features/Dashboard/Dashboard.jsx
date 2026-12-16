@@ -46,7 +46,7 @@ import {
 } from "@mui/icons-material";
 import { useNavigate } from "react-router-dom";
 
-import { getDashboardOverview } from "../../api/dashboard.api";
+import { getDashboardOverview, searchDashboardProducts } from "../../api/dashboard.api";
 import { hasPermission } from "../../utils/auth";
 
 const toDateKey = (date) => {
@@ -228,6 +228,24 @@ export default function Dashboard() {
     const [refreshing, setRefreshing] = useState(false);
     const [error, setError] = useState("");
     const [hotspotMode, setHotspotMode] = useState("products");
+    const [productOptions, setProductOptions] = useState([]);
+    const [productSearch, setProductSearch] = useState('');
+    const [selectedProduct, setSelectedProduct] = useState(null);
+
+    useEffect(() => {
+        const query = productSearch.trim();
+        if (!query) { setProductOptions(selectedProduct ? [selectedProduct] : []); return undefined; }
+        let cancelled = false;
+        const timer = window.setTimeout(() => {
+            searchDashboardProducts({ q: query }).then((response) => {
+                if (cancelled) return;
+                const results = response.data?.items || [];
+                setProductOptions(selectedProduct && !results.some((item) => item.Id === selectedProduct.Id)
+                    ? [selectedProduct, ...results] : results);
+            }).catch(() => { if (!cancelled) setProductOptions(selectedProduct ? [selectedProduct] : []); });
+        }, 300);
+        return () => { cancelled = true; window.clearTimeout(timer); };
+    }, [productSearch, selectedProduct]);
 
     const loadData = useCallback(async (nextFilters, initial = false) => {
         try {
@@ -264,6 +282,8 @@ export default function Dashboard() {
         loadData(filters);
     };
     const resetFilters = () => {
+        setSelectedProduct(null);
+        setProductSearch('');
         setFilters(initialFilters);
         setAppliedFilters(initialFilters);
         loadData(initialFilters);
@@ -336,7 +356,7 @@ export default function Dashboard() {
                     <Grid size={{ xs: 6, sm: 3, md: 1.7 }}><TextField fullWidth size="small" type="date" label="Đến ngày" value={filters.toDate} onChange={(event) => setFilters((current) => ({ ...current, preset: "CUSTOM", toDate: event.target.value }))} slotProps={{ inputLabel: { shrink: true } }} /></Grid>
                     <Grid size={{ xs: 12, sm: 6, md: 2.1 }}><FormControl fullWidth size="small"><InputLabel>Loại kiểm</InputLabel><Select value={filters.loaiKiemId} label="Loại kiểm" onChange={(event) => setFilter("loaiKiemId", event.target.value)}><MenuItem value="">Tất cả loại kiểm</MenuItem>{overview.filterOptions.inspectionTypes.map((item) => <MenuItem key={item.Id} value={item.Id}>{item.TenLoai}</MenuItem>)}</Select></FormControl></Grid>
                     <Grid size={{ xs: 12, sm: 6, md: 2.1 }}><FormControl fullWidth size="small"><InputLabel>Bộ phận</InputLabel><Select value={filters.boPhanId} label="Bộ phận" onChange={(event) => setFilter("boPhanId", event.target.value)}><MenuItem value="">Tất cả bộ phận</MenuItem>{overview.filterOptions.departments.map((item) => <MenuItem key={item.Id} value={item.Id}>{item.TenBoPhan}</MenuItem>)}</Select></FormControl></Grid>
-                    <Grid size={{ xs: 12, sm: 6, md: 2.1 }}><Autocomplete size="small" options={overview.filterOptions.products} value={overview.filterOptions.products.find((item) => Number(item.Id) === Number(filters.sanPhamId)) || null} onChange={(_, value) => setFilter("sanPhamId", value?.Id || "")} getOptionLabel={(item) => `${item.MaSanPham || "--"} - ${item.TenSanPham || ""}`} isOptionEqualToValue={(option, value) => Number(option.Id) === Number(value.Id)} renderInput={(params) => <TextField {...params} label="Sản phẩm" placeholder="Tất cả sản phẩm" />} /></Grid>
+                    <Grid size={{ xs: 12, sm: 6, md: 2.1 }}><Autocomplete size="small" options={productOptions} value={selectedProduct} onInputChange={(_, value, reason) => { if (reason === 'input' || reason === 'clear') setProductSearch(value); }} onChange={(_, value) => { setSelectedProduct(value); setFilter("sanPhamId", value?.Id || ""); }} filterOptions={(options) => options} getOptionLabel={(item) => `${item.MaSanPham || "--"} - ${item.TenSanPham || ""}`} isOptionEqualToValue={(option, value) => Number(option.Id) === Number(value.Id)} renderInput={(params) => <TextField {...params} label="Sản phẩm" placeholder="Nhập mã hoặc tên sản phẩm" />} /></Grid>
                     <Grid size={{ xs: 12, sm: 6, md: 2 }}><FormControl fullWidth size="small"><InputLabel>Kết quả</InputLabel><Select value={filters.result} label="Kết quả" onChange={(event) => setFilter("result", event.target.value)}><MenuItem value="">Tất cả trạng thái</MenuItem><MenuItem value="PENDING">Chờ xử lý</MenuItem><MenuItem value="COMPLETED">Hoàn thành</MenuItem><MenuItem value="PASSED">Đạt</MenuItem><MenuItem value="FAILED">Không đạt</MenuItem></Select></FormControl></Grid>
                     <Grid size={{ xs: 12, md: 10 }}><Stack direction="row" spacing={1}><Button variant="contained" startIcon={refreshing ? <CircularProgress size={16} color="inherit" /> : <FilterIcon />} onClick={applyFilters} disabled={refreshing || !filters.fromDate || !filters.toDate}>Áp dụng</Button><Button color="inherit" onClick={resetFilters}>Đặt lại</Button></Stack></Grid>
                 </Grid>

@@ -2538,9 +2538,28 @@ router.post('/:id/actions/:actionCode', authorizeDoiTraAccess, async (req, res) 
                         CurrentStepId=CASE WHEN @ToStatus=N'HOAN_TAT' THEN NULL ELSE CurrentStepId END,
                         UpdatedAt=SYSDATETIME() WHERE Id=@PhieuId;
 
+                -- A plan can finish KCS after its group's KPH owner has moved on.
+                -- Bring that plan to the shared KPH step in the same transaction.
+                IF @ActionCode IN(N'KCS_SUBMIT',N'KCS_RESUBMIT',N'TBP_CONFIRM')
+                   AND @ToStatus=N'CHO_THIET_LAP_KPH'
+                BEGIN
+                    UPDATE phieu SET TrangThai=ownerRow.TrangThai,
+                        CurrentStepId=ownerRow.CurrentStepId,
+                        RequiresExecutiveApproval=ownerRow.RequiresExecutiveApproval,
+                        UpdatedAt=SYSDATETIME()
+                    FROM dbo.DOI_TRA_PHOI_LOI phieu
+                    JOIN dbo.DOI_TRA_PHOI_LOI_NHOM groupRow ON groupRow.Id=phieu.NhomPhieuId
+                    JOIN dbo.DOI_TRA_PHOI_LOI ownerRow ON ownerRow.Id=groupRow.KphPhieuId
+                    WHERE phieu.Id=@PhieuId AND phieu.Id<>ownerRow.Id
+                      AND phieu.KcsCompletedAt IS NOT NULL
+                      AND ownerRow.TrangThai IN(N'CHO_Y_KIEN_KPH',N'CHO_XAC_NHAN_CUOI_KPH',
+                          N'CHO_BGD_XAC_NHAN',N'CHO_THEO_DOI');
+                END;
+
                 INSERT dbo.DOI_TRA_PHOI_LOI_HISTORY
                     (PhieuId,ActionCode,FromStatus,ToStatus,ActionBy,GhiChu)
-                VALUES (@PhieuId,@ActionCode,@FromStatus,@ToStatus,@UserId,@GhiChu);
+                SELECT @PhieuId,@ActionCode,@FromStatus,TrangThai,@UserId,@GhiChu
+                FROM dbo.DOI_TRA_PHOI_LOI WHERE Id=@PhieuId;
                 SELECT Id,SoPhieu,TrangThai,RowVersion FROM dbo.DOI_TRA_PHOI_LOI WHERE Id=@PhieuId;
             `);
         await transaction.commit();

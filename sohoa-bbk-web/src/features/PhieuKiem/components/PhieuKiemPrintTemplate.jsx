@@ -687,7 +687,7 @@ export const PhieuKiemPrintTemplate = React.forwardRef(({
                             </td>
                             <td rowSpan={2} style={{ ...styles.headerTd, width: '25%', textAlign: 'left', paddingLeft: '10px' }}>
                                 <div style={{ fontSize: '11pt' }}><b>Mã số:</b> {isDek ? 'BM.01.02-HD.02.QT.04-B8' : 'BM.01.01-QT.04-B8'}</div>
-                                <div style={{ fontSize: '11pt' }}>Ngày hiệu lực: {isIkea ? '20/6/2026' : isDek ? '26/06/2026' : '15/6/2026'}</div>
+                                <div style={{ fontSize: '11pt' }}>Ngày hiệu lực: {isDek ? '26/06/2026' : '15/6/2026'}</div>
                                 <div style={{ fontSize: '11pt' }}>Phiên bản: 00</div>
                             </td>
                         </tr>
@@ -920,7 +920,7 @@ export const PhieuKiemPrintTemplate = React.forwardRef(({
                                 {/* <td style={styles.infoTableUnitCell}>hộp</td> */}
                             </tr>
                             <tr>
-                                <td style={styles.infoTableLabel}>Số LOT</td>
+                                <td style={styles.infoTableLabel}>{isIkea ? 'Dấu tuần' : 'Số LOT'}</td>
                                 <td style={{ ...styles.infoTableCell, height: '24px' }}>
                                     <input name="Lot" className="custom-field" type="text" defaultValue={phieu.Lot || customData.Lot || ''} style={styles.inputField} />
                                 </td>
