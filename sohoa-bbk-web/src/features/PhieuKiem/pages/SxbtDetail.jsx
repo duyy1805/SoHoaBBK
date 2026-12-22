@@ -601,11 +601,11 @@ export default function SxbtDetail() {
                                         </Typography>
                                     </InfoItem>
                                 </Grid>
-                                <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                                {/* <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                                     <InfoItem label="Bộ phận / Nhà thầu">
                                         <Typography fontWeight={600}>{phieu?.Ten_BoPhan || phieu?.DoiTuong || "—"}</Typography>
                                     </InfoItem>
-                                </Grid>
+                                </Grid> */}
                                 <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                                     <InfoItem label="Quy trình">
                                         <Typography fontWeight={600}>{phieu?.Ten_QuyTrinhSanXuat || "—"}</Typography>

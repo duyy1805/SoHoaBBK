@@ -605,13 +605,16 @@ router.get('/issue-options', authorizeDoiTraAccess, async (req, res) => {
                   AND productionPlan.TonTai=1 AND productionPlan.TrangThai>=5
                 ORDER BY processRow.STT_QuyTrinhSanXuat,productionPlan.Ngay_BatDauSX,
                     productionPlan.ID_KeHoachSanXuat;
+                SELECT ID_Kho AS Id,Ten_Kho AS Name FROM TAG_QTKD.dbo.DM_Kho
+                WHERE SuDung=1 AND TonTai=1 ORDER BY Ten_Kho,ID_Kho;
             `);
         res.json({
             defaultDepartmentId: Number(result.recordsets?.[0]?.[0]?.DefaultDepartmentId) || null,
             defaultPlanId: Number(result.recordsets?.[0]?.[0]?.DefaultPlanId) || null,
             sourcePlan: result.recordsets?.[0]?.[0] || null,
             departments: result.recordsets?.[1] || [],
-            productionPlans: result.recordsets?.[2] || []
+            productionPlans: result.recordsets?.[2] || [],
+            warehouses: result.recordsets?.[3] || []
         });
     } catch (error) {
         console.error('DoiTraPhoiLoi issue departments error:', error);
@@ -2174,6 +2177,7 @@ router.post('/:id/actions/:actionCode', authorizeDoiTraAccess, async (req, res) 
     const khoNhapId = positiveId(req.body?.khoNhapId);
     const quyTrinhSanXuatId = positiveId(req.body?.quyTrinhSanXuatId);
     const issueDepartmentId = positiveId(req.body?.issueDepartmentId);
+    const issueWarehouseId = positiveId(req.body?.issueWarehouseId);
     const issueMode = String(req.body?.issueMode || '').trim().toUpperCase();
     const issuePlanId = positiveId(req.body?.issuePlanId);
     const isKcsCompletion = ['KCS_SUBMIT', 'KCS_RESUBMIT'].includes(actionCode);
@@ -2202,6 +2206,7 @@ router.post('/:id/actions/:actionCode', authorizeDoiTraAccess, async (req, res) 
         || (ghiChu?.length || 0) > 1000 || (['TBP_RETURN', 'KHO_CANCEL'].includes(actionCode) && !ghiChu)
         || (actionCode === 'B7_CONFIRM' && (
             !issueDepartmentId || issueDepartmentId > 32767
+            || !issueWarehouseId || issueWarehouseId > 32767
             || !['SUPPLEMENT', 'OTHER'].includes(issueMode)
             || (issueMode === 'SUPPLEMENT' && !issuePlanId)
             || (issueMode === 'OTHER' && issuePlanId)
@@ -2345,7 +2350,8 @@ router.post('/:id/actions/:actionCode', authorizeDoiTraAccess, async (req, res) 
                 soPhieu: workflowAction.SoPhieu,
                 departmentId: issueDepartmentId,
                 issueMode,
-                planId: issuePlanId
+                planId: issuePlanId,
+                warehouseId: issueWarehouseId
             });
         } else if (isReceiptCreation) {
             generatedReceipt = await createDoiTraDefectReceipts(transaction, {

@@ -39,7 +39,7 @@ const getActiveSupplementIssues = async (executor, phieuId) => {
 };
 
 const loadIssueMaterialContext = async (executor, {
-    phieuId, userId, selectedDepartmentId, issueMode, selectedPlanId
+    phieuId, userId, selectedDepartmentId, issueMode, selectedPlanId, selectedWarehouseId
 }) => {
     const result = await requestFor(executor)
         .input('PhieuId', sql.Int, phieuId)
@@ -47,6 +47,7 @@ const loadIssueMaterialContext = async (executor, {
         .input('SelectedDepartmentId', sql.SmallInt, selectedDepartmentId)
         .input('IssueMode', sql.NVarChar(20), issueMode)
         .input('SelectedPlanId', sql.Int, selectedPlanId)
+        .input('SelectedWarehouseId', sql.SmallInt, selectedWarehouseId)
         .query(`
             IF NOT EXISTS(
                 SELECT 1 FROM dbo.DOI_TRA_PHOI_LOI
@@ -117,17 +118,21 @@ const loadIssueMaterialContext = async (executor, {
             IF @IssueMode=N'OTHER' AND @SelectedPlanId IS NOT NULL
                 THROW 52325,N'Xuất khác không được gắn kế hoạch sản xuất.',1;
 
+            IF NOT EXISTS(SELECT 1 FROM TAG_QTKD.dbo.DM_Kho
+                WHERE ID_Kho=@SelectedWarehouseId AND SuDung=1 AND TonTai=1)
+                THROW 52317,N'Kho xuất đã chọn không còn hiệu lực.',1;
+
             CREATE TABLE #Material(
                 SourceVatTuId INT NOT NULL PRIMARY KEY,MaVatTu NVARCHAR(100) NULL,
                 SoLuongDoiTra DECIMAL(18,3) NULL,SourceDonHangVatTuId INT NULL,
                 DinhMucVatTu DECIMAL(18,8) NULL,SourceKhoXuatId SMALLINT NULL,
-                DonHangMatchCount INT NOT NULL,WarehouseMatchCount INT NOT NULL
+                DonHangMatchCount INT NOT NULL
             );
             INSERT #Material(SourceVatTuId,MaVatTu,SoLuongDoiTra,SourceDonHangVatTuId,DinhMucVatTu,
-                SourceKhoXuatId,DonHangMatchCount,WarehouseMatchCount)
+                SourceKhoXuatId,DonHangMatchCount)
             SELECT materialGroup.SourceVatTuId,materialGroup.MaVatTu,quota.SoLuongDoiTra,
-                orderMaterial.ID_DonHang_VatTu,orderMaterial.DinhMuc_VatTu,warehouseMap.ID_Kho,
-                orderMaterialMatch.MatchCount,warehouseMatch.MatchCount
+                orderMaterial.ID_DonHang_VatTu,orderMaterial.DinhMuc_VatTu,@SelectedWarehouseId,
+                orderMaterialMatch.MatchCount
             FROM (
                 SELECT SourceVatTuId,MAX(MaVatTu) AS MaVatTu
                 FROM dbo.DOI_TRA_PHOI_LOI_PHOI WHERE PhieuId=@PhieuId GROUP BY SourceVatTuId
@@ -141,19 +146,7 @@ const loadIssueMaterialContext = async (executor, {
             ) orderMaterialMatch
             LEFT JOIN TAG_QTKD.dbo.DonHang_VatTu orderMaterial
               ON orderMaterial.ID_DonHang_VatTu=orderMaterialMatch.MatchId AND orderMaterialMatch.MatchCount=1
-            OUTER APPLY(
-                SELECT COUNT(*) AS MatchCount,MIN(materialWarehouse.ID_Kho) AS MatchId
-                FROM TAG_QTKD.dbo.DM_VatTu_Kho materialWarehouse
-                JOIN TAG_QTKD.dbo.DM_Kho warehouse
-                  ON warehouse.ID_Kho=materialWarehouse.ID_Kho
-                 AND warehouse.SuDung=1 AND warehouse.TonTai=1
-                WHERE LTRIM(RTRIM(materialWarehouse.Ma_VatTu)) COLLATE DATABASE_DEFAULT
-                    = LTRIM(RTRIM(materialGroup.MaVatTu)) COLLATE DATABASE_DEFAULT
-            ) warehouseMatch
-            LEFT JOIN TAG_QTKD.dbo.DM_VatTu_Kho warehouseMap
-              ON LTRIM(RTRIM(warehouseMap.Ma_VatTu)) COLLATE DATABASE_DEFAULT
-               = LTRIM(RTRIM(materialGroup.MaVatTu)) COLLATE DATABASE_DEFAULT
-             AND warehouseMap.ID_Kho=warehouseMatch.MatchId AND warehouseMatch.MatchCount=1;
+            ;
 
             IF NOT EXISTS(SELECT 1 FROM #Material)
                 THROW 52313,N'Phiếu không có vật tư để tạo lệnh xuất.',1;
@@ -184,17 +177,6 @@ const loadIssueMaterialContext = async (executor, {
             BEGIN
                 DECLARE @MissingQuotaMessage NVARCHAR(2048)=N'DonHang_VatTu chưa có định mức hợp lệ cho: '+@MissingQuotas;
                 THROW 52316,@MissingQuotaMessage,1;
-            END;
-
-            DECLARE @InvalidWarehouses NVARCHAR(1000)=(
-                SELECT STUFF((SELECT N', '+ISNULL(MaVatTu,CONVERT(NVARCHAR(20),SourceVatTuId))
-                    FROM #Material WHERE WarehouseMatchCount<>1 ORDER BY MaVatTu
-                    FOR XML PATH(''),TYPE).value('.','NVARCHAR(MAX)'),1,2,N'')
-            );
-            IF @InvalidWarehouses IS NOT NULL
-            BEGIN
-                DECLARE @InvalidWarehouseMessage NVARCHAR(2048)=N'Không tìm thấy duy nhất kho xuất cho: '+@InvalidWarehouses;
-                THROW 52317,@InvalidWarehouseMessage,1;
             END;
 
             SELECT CASE WHEN @IssueMode=N'SUPPLEMENT' THEN CONVERT(TINYINT,2) ELSE CONVERT(TINYINT,9) END AS IssueTypeId,
@@ -243,7 +225,7 @@ const allocateIssueNumber = async (executor) => {
 };
 
 const createDoiTraSupplementIssues = async (executor, {
-    phieuId, userId, soPhieu, departmentId, issueMode, planId
+    phieuId, userId, soPhieu, departmentId, issueMode, planId, warehouseId
 }) => {
     const existing = await getActiveSupplementIssues(executor, phieuId);
     if (existing.length) return existing;
@@ -253,7 +235,8 @@ const createDoiTraSupplementIssues = async (executor, {
         userId,
         selectedDepartmentId: departmentId,
         issueMode,
-        selectedPlanId: planId
+        selectedPlanId: planId,
+        selectedWarehouseId: warehouseId
     });
     if (!header || !materials.length) {
         const error = new Error('Không đủ dữ liệu tạo lệnh xuất vật tư');

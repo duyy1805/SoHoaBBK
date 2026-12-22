@@ -141,6 +141,8 @@ export default function DoiTraDinhMucEditor({
     const [departmentDialogOpen, setDepartmentDialogOpen] = useState(false);
     const [departmentLoading, setDepartmentLoading] = useState(false);
     const [departments, setDepartments] = useState([]);
+    const [warehouses, setWarehouses] = useState([]);
+    const [selectedWarehouseId, setSelectedWarehouseId] = useState('');
     const [selectedDepartment, setSelectedDepartment] = useState(null);
     const [issueMode, setIssueMode] = useState('OTHER');
     const [productionPlans, setProductionPlans] = useState([]);
@@ -226,6 +228,8 @@ export default function DoiTraDinhMucEditor({
             const defaultId = Number(response.data?.defaultDepartmentId);
             const defaultPlanId = Number(response.data?.defaultPlanId);
             setDepartments(options);
+            setWarehouses(response.data?.warehouses || []);
+            setSelectedWarehouseId('');
             setSelectedDepartment(options.find((item) => Number(item.Id) === defaultId) || null);
             setProductionPlans(plans);
             setSelectedPlan(plans.find((item) => Number(item.Id) === defaultPlanId) || plans[0] || null);
@@ -241,6 +245,7 @@ export default function DoiTraDinhMucEditor({
 
     const confirm = async () => {
         if (!selectedDepartment) return window.alert('Vui lòng chọn bộ phận nhận lệnh cấp bù.');
+        if (!selectedWarehouseId) return window.alert('Vui lòng chọn kho xuất.');
         if (issueMode === 'SUPPLEMENT' && !selectedPlan) {
             return window.alert('Vui lòng chọn kế hoạch nhận lệnh xuất bổ sung.');
         }
@@ -249,6 +254,7 @@ export default function DoiTraDinhMucEditor({
             await confirmDoiTraSoLuong(phieu.Id, phieu.RowVersion, {
                 issueMode,
                 issueDepartmentId: Number(selectedDepartment.Id),
+                issueWarehouseId: Number(selectedWarehouseId),
                 issuePlanId: issueMode === 'SUPPLEMENT' ? Number(selectedPlan.Id) : null
             });
             setDepartmentDialogOpen(false);
@@ -305,6 +311,10 @@ export default function DoiTraDinhMucEditor({
                 <DialogTitle>Tạo lệnh xuất vật tư cấp bù</DialogTitle>
                 <DialogContent dividers>
                     <Stack spacing={2}>
+                        <TextField select required fullWidth label="Kho xuất" value={selectedWarehouseId}
+                            onChange={(event) => setSelectedWarehouseId(event.target.value)}>
+                            {warehouses.map((item) => <MenuItem key={item.Id} value={item.Id}>{item.Name}</MenuItem>)}
+                        </TextField>
                         <TextField select fullWidth label="Hình thức xuất" value={issueMode}
                             onChange={(event) => setIssueMode(event.target.value)}>
                             <MenuItem value="SUPPLEMENT" disabled={!productionPlans.length}>Xuất sản xuất (Bổ sung) — theo kế hoạch</MenuItem>
@@ -381,7 +391,7 @@ export default function DoiTraDinhMucEditor({
                 <DialogActions>
                     <Button disabled={confirming} onClick={() => setDepartmentDialogOpen(false)}>Hủy</Button>
                     <Button variant="contained" color="success"
-                        disabled={confirming || !selectedDepartment || (issueMode === 'SUPPLEMENT' && !selectedPlan)} onClick={confirm}
+                        disabled={confirming || !selectedWarehouseId || !selectedDepartment || (issueMode === 'SUPPLEMENT' && !selectedPlan)} onClick={confirm}
                         startIcon={confirming ? <CircularProgress size={18} /> : <TaskAltOutlinedIcon />}>
                         Tạo lệnh xuất vật tư
                     </Button>
