@@ -1,26 +1,12 @@
 const XLSX = require('xlsx');
-const JSZip = require('jszip');
 const sql = require('mssql');
 
 const clean = (value) => String(value ?? '').trim() || null;
 const uniqueText = (values) => [...new Set(values.map(clean).filter(Boolean))].join('; ') || null;
 const sum = (values) => values.reduce((total, value) => total + (Number(value) || 0), 0);
-const statusLabel = (status) => ({
-    BB_MOI: 'Mới lập', CHO_PHAN_BO_XY_LY: 'Chờ phân bổ xử lý', CHO_PHAN_BO_XU_LY: 'Chờ phân bổ xử lý',
-    CHO_THEO_DOI: 'Chờ theo dõi', CHO_XAC_NHAN: 'Chờ xác nhận', BB_SXBT_CHO_XAC_NHAN: 'Chờ xác nhận',
-    BB_SXBT_HOAN_TAT: 'Hoàn tất', HOAN_TAT: 'Hoàn tất', HOAN_THANH: 'Hoàn tất',
-    CHO_BGD_XAC_NHAN: 'Chờ Ban giám đốc xác nhận', TRA_LAI_CHINH_SUA: 'Trả lại chỉnh sửa',
-    CHO_Y_KIEN_KPH: 'Chờ ý kiến KPH', CHO_XAC_NHAN_CUOI_KPH: 'Chờ xác nhận cuối KPH',
-}[String(status || '').toUpperCase()] || String(status || '').replaceAll('_', ' '));
-const recordType = (record) => record.LoaiBienBan === 'STANDALONE'
-    ? 'Phiếu xử lý KPH' : record.LoaiBienBan === 'SXBT' ? 'Biên bản SXBT' : 'Biên bản KPH';
 const recordNo = (record) => clean(record.SoPhieu) || clean(record.SoBienBan) || `BB#${record.Id}`;
 const productionUnit = (record) => clean(record.CustomFields?.TenBoPhan) || clean(record.SourceProductionUnit);
-const productCode = (record) => clean(record.CustomFields?.MaSanPham) || clean(record.InspectionProductCode);
 const productName = (record) => clean(record.CustomFields?.TenSanPham) || clean(record.InspectionProductName);
-const lot = (record) => clean(record.CustomFields?.Lot) || clean(record.InspectionLot);
-const responsibleDepartments = (record) => uniqueText((record.Processing || []).map((item) => item.BoPhan));
-const opinionDepartments = (record) => uniqueText((record.OpinionDepartments || []).map((item) => item.TenBoPhan));
 const referenceQty = (rows) => {
     const values = [...new Set(rows.map((row) => Number(row.SoLuongKiem)).filter((value) => Number.isFinite(value) && value > 0))];
     return values.length === 1 ? values[0] : null;
@@ -118,40 +104,8 @@ const addSheet = (workbook, name, rows, widths) => {
 
 const workbookBuffer = (workbook) => XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx', compression: true, cellDates: true });
 
-function buildWorkbooks(data, fromDate, toDate) {
-    const { records, defects, processingRows } = data;
+function buildProductionWorkbook({ records, defects }) {
     const defectsByRecord = group(defects, 'BienBanId');
-    const recordMap = new Map(records.map((record) => [Number(record.Id), record]));
-    const main = XLSX.utils.book_new();
-    const completed = new Set(['HOAN_TAT', 'HOAN_THANH', 'BB_SXBT_HOAN_TAT']);
-    addSheet(main, 'Tổng hợp', [
-        ['BÁO CÁO BIÊN BẢN VÀ KPH'], ['Từ ngày', fromDate, 'Đến ngày', toDate], [],
-        ['Chỉ tiêu', 'Giá trị'], ['Tổng số hồ sơ', records.length],
-        ['Phiếu xử lý KPH độc lập', records.filter((r) => r.LoaiBienBan === 'STANDALONE').length],
-        ['Biên bản KPH từ phiếu kiểm', records.filter((r) => !['STANDALONE', 'SXBT'].includes(r.LoaiBienBan)).length],
-        ['Biên bản SXBT', records.filter((r) => r.LoaiBienBan === 'SXBT').length],
-        ['Hồ sơ hoàn tất', records.filter((r) => completed.has(String(r.TrangThai || '').toUpperCase())).length],
-        ['Tổng số dòng lỗi', defects.length], ['Tổng số lượng lỗi', sum(defects.map((d) => d.SoLuong))],
-        ['Dòng nội dung xử lý', processingRows.length],
-    ], [34, 18, 18, 18]);
-
-    const detailHeaders = ['STT','Nhóm hồ sơ','Số hồ sơ','ID','Ngày lập','Trạng thái','Người lập','Bộ phận lập','Đơn vị sản xuất','Bộ phận thực hiện/xử lý','Bộ phận lấy ý kiến','Nội dung không phù hợp','Mô tả nội dung không phù hợp','Các lỗi và số lượng','Số dòng lỗi','Tổng SL lỗi','SL kiểm tham chiếu','Mã sản phẩm','Tên sản phẩm','Lô','Đơn hàng','Tuần/lô đầu','Phiếu kiểm nguồn','Kết luận/ghi chú'];
-    addSheet(main, 'Biên bản & KPH', [detailHeaders, ...records.map((record, index) => {
-        const rows = defectsByRecord.get(record.Id) || [];
-        return [index + 1,recordType(record),recordNo(record),record.Id,record.CreatedAt,statusLabel(record.TrangThai),clean(record.NguoiLap),clean(record.BoPhanLap),productionUnit(record),responsibleDepartments(record),opinionDepartments(record),clean(record.MoTaChung),uniqueText(rows.map((r) => r.MoTa)),uniqueText(rows.map((r) => `${[clean(r.MaLoi),clean(r.TenLoiHienThi)||clean(r.TenLoi)].filter(Boolean).join(' - ')} (${Number(r.SoLuong)||0})`)),rows.length,sum(rows.map((r) => r.SoLuong)),referenceQty(rows),productCode(record),productName(record),lot(record),clean(record.CustomFields?.DonHang),clean(record.CustomFields?.DauTuan),clean(record.SoPhieu),clean(record.InspectionConclusion)||clean(record.KetLuan)];
-    })], [6,18,20,8,18,18,22,22,28,28,28,45,45,50,12,12,14,18,32,16,20,15,20,24]);
-
-    const defectHeaders = ['STT','Số hồ sơ','Nhóm hồ sơ','Ngày lập','Bộ phận lập','Đơn vị sản xuất','Bộ phận thực hiện/xử lý','Mã lỗi','Tên lỗi','Phân loại','Mô tả nội dung không phù hợp','Ghi chú lỗi','Số lượng lỗi','Số lượng kiểm','Đối tượng','Nội dung KPH chung','Mã sản phẩm','Tên sản phẩm','Lô','Đơn hàng','Trạng thái'];
-    addSheet(main, 'Chi tiết lỗi', [defectHeaders, ...defects.map((defect, index) => {
-        const record = recordMap.get(Number(defect.BienBanId)) || {};
-        return [index+1,recordNo(record),recordType(record),record.CreatedAt,clean(record.BoPhanLap),productionUnit(record),responsibleDepartments(record),clean(defect.MaLoi),clean(defect.TenLoiHienThi)||clean(defect.TenLoi),clean(defect.DefectType),clean(defect.MoTa),clean(defect.GhiChu),Number(defect.SoLuong)||0,defect.SoLuongKiem==null?null:Number(defect.SoLuongKiem),clean(defect.TenDoiTuong),clean(record.MoTaChung),productCode(record),productName(record),lot(record),clean(record.CustomFields?.DonHang),statusLabel(record.TrangThai)];
-    })], [6,20,18,18,22,28,28,16,36,14,50,32,14,14,22,45,18,32,16,20,18]);
-
-    const processingHeaders = ['STT','Số hồ sơ','Ngày lập hồ sơ','Bộ phận lập','Bộ phận thực hiện/xử lý','Người xử lý','Nội dung xử lý','Đề nghị xử lý','Trách nhiệm','Theo dõi','Thời hạn','Người ghi nhận','Ngày ghi nhận','Trạng thái hồ sơ'];
-    addSheet(main, 'Nội dung xử lý', [processingHeaders, ...processingRows.map((item, index) => {
-        const record = recordMap.get(Number(item.BienBanId)) || {};
-        return [index+1,recordNo(record),record.CreatedAt,clean(record.BoPhanLap),clean(item.BoPhan),clean(item.NguoiXuLy),clean(item.NoiDung),clean(item.DeNghiXuLy),clean(item.TrachNhiem),clean(item.TheoDoi),item.ThoiHan||null,clean(item.NguoiTaoXuLy),item.CreatedAt||null,statusLabel(record.TrangThai)];
-    })], [6,20,18,22,28,20,45,32,24,22,14,20,18,18]);
 
     const production = XLSX.utils.book_new();
     const productionHeaders = ['Năm','Quý','Tháng','Tuần','Ngày lập BB','Số BB','BP lập BB','BP gây ra lỗi','VT/BTP/TP','Dạng lỗi','Chi tiết lỗi','Tỷ lệ','Kết luận BB'];
@@ -163,17 +117,16 @@ function buildWorkbooks(data, fromDate, toDate) {
         const week = Math.ceil((((created - firstDay) / 86400000) + firstDay.getDay() + 1) / 7);
         return [created.getFullYear(),Math.ceil((created.getMonth()+1)/3),created.getMonth()+1,Number(`${String(created.getFullYear()).slice(-2)}${String(week).padStart(2,'0')}`),created,recordNo(record),clean(record.BoPhanLap),productionUnit(record),productName(record),uniqueText(rows.map((r) => clean(r.TenLoiHienThi)||clean(r.TenLoi))),uniqueText(rows.map((r) => r.MoTa)),denominator?sum(rows.map((r) => r.SoLuong))/denominator:null,clean(record.Processing?.[0]?.NoiDung)||clean(record.KetLuan)||clean(record.MoTaChung)];
     })], [8,8,8,10,15,20,24,28,34,40,55,12,50]);
-    return { main: workbookBuffer(main), production: workbookBuffer(production) };
+    return workbookBuffer(production);
 }
 
-async function createKphReportArchive(pool, fromDate, toDate) {
+async function createProductionReport(pool, fromDate, toDate) {
     const data = await loadKphData(pool, fromDate, toDate);
-    const { main, production } = buildWorkbooks(data, fromDate, toDate);
-    const slug = `${fromDate.replaceAll('-', '')}_${toDate.replaceAll('-', '')}`;
-    const zip = new JSZip();
-    zip.file(`Bao_cao_bien_ban_KPH_${slug}.xlsx`, main);
-    zip.file(`TH_BB_phat_sinh_trong_qua_trinh_san_xuat_${slug}.xlsx`, production);
-    return { buffer: await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }), fileName: `Bao_cao_bien_ban_KPH_${slug}.zip`, counts: { records: data.records.length, defects: data.defects.length } };
+    const slug = [fromDate, toDate].map((date) => date.replaceAll('-', '')).join('_');
+    return {
+        buffer: buildProductionWorkbook(data),
+        fileName: `TH_BB_phat_sinh_trong_qua_trinh_san_xuat_tuan_${slug}.xlsx`,
+    };
 }
 
-module.exports = { createKphReportArchive, buildWorkbooks };
+module.exports = { createProductionReport, buildProductionWorkbook };

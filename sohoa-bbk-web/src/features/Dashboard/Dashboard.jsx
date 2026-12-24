@@ -314,7 +314,7 @@ export default function Dashboard() {
             const response = await exportKphReport(exportDates);
             const disposition = response.headers?.["content-disposition"] || "";
             const fileName = disposition.match(/filename="?([^";]+)"?/i)?.[1]
-                || `Bao_cao_bien_ban_KPH_${exportDates.fromDate}_${exportDates.toDate}.zip`;
+                || `TH_BB_phat_sinh_trong_qua_trinh_san_xuat_tuan_${exportDates.fromDate.replaceAll("-", "")}_${exportDates.toDate.replaceAll("-", "")}.xlsx`;
             const url = window.URL.createObjectURL(response.data);
             const link = document.createElement("a");
             link.href = url;
@@ -390,7 +390,7 @@ export default function Dashboard() {
                 <DialogTitle>Xuất dữ liệu biên bản / KPH</DialogTitle>
                 <DialogContent>
                     <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                        File ZIP gồm báo cáo biên bản/KPH và bảng tổng hợp phát sinh trong sản xuất.
+                        Chọn khoảng ngày lập biên bản để tải bảng tổng hợp phát sinh trong sản xuất (.xlsx).
                     </Typography>
                     {exportError && <Alert severity="error" sx={{ mb: 2 }}>{exportError}</Alert>}
                     <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>

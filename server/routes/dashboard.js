@@ -3,7 +3,7 @@ const sql = require("mssql");
 
 const { poolPromise } = require("../db");
 const authenticateToken = require("../middlewares/auth.middleware");
-const { createKphReportArchive } = require('../services/kphReport.service');
+const { createProductionReport } = require('../services/kphReport.service');
 
 const router = express.Router();
 
@@ -67,11 +67,10 @@ router.get('/export-kph', authenticateToken, async (req, res) => {
     if (days > 366) return res.status(400).json({ message: 'Khoảng thời gian xuất tối đa là 366 ngày' });
     try {
         const pool = await poolPromise;
-        const report = await createKphReportArchive(pool, fromDate, toDate);
-        res.setHeader('Content-Type', 'application/zip');
+        const report = await createProductionReport(pool, fromDate, toDate);
+        res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
         res.setHeader('Content-Disposition', `attachment; filename="${report.fileName}"`);
-        res.setHeader('X-Report-Records', String(report.counts.records));
-        res.setHeader('X-Report-Defects', String(report.counts.defects));
         return res.send(report.buffer);
     } catch (error) {
         console.error('Export KPH report error:', error);
