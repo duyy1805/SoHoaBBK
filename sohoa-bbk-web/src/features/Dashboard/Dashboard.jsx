@@ -9,6 +9,10 @@ import {
     CardContent,
     Chip,
     CircularProgress,
+    Dialog,
+    DialogActions,
+    DialogContent,
+    DialogTitle,
     FormControl,
     Grid,
     InputLabel,
@@ -32,6 +36,7 @@ import {
 } from "@mui/material";
 import {
     AssignmentTurnedInOutlined as CompletedIcon,
+    DownloadOutlined as DownloadIcon,
     ErrorOutline as ErrorIcon,
     FactCheckOutlined as TotalIcon,
     FilterAltOutlined as FilterIcon,
@@ -46,7 +51,7 @@ import {
 } from "@mui/icons-material";
 import { useNavigate } from "react-router-dom";
 
-import { getDashboardOverview, searchDashboardProducts } from "../../api/dashboard.api";
+import { exportKphReport, getDashboardOverview, searchDashboardProducts } from "../../api/dashboard.api";
 import { hasPermission } from "../../utils/auth";
 
 const toDateKey = (date) => {
@@ -231,6 +236,10 @@ export default function Dashboard() {
     const [productOptions, setProductOptions] = useState([]);
     const [productSearch, setProductSearch] = useState('');
     const [selectedProduct, setSelectedProduct] = useState(null);
+    const [exportOpen, setExportOpen] = useState(false);
+    const [exportDates, setExportDates] = useState({ fromDate: initialFilters.fromDate, toDate: initialFilters.toDate });
+    const [exporting, setExporting] = useState(false);
+    const [exportError, setExportError] = useState("");
 
     useEffect(() => {
         const query = productSearch.trim();
@@ -288,6 +297,43 @@ export default function Dashboard() {
         setAppliedFilters(initialFilters);
         loadData(initialFilters);
     };
+    const openExport = () => {
+        setExportDates({ fromDate: appliedFilters.fromDate, toDate: appliedFilters.toDate });
+        setExportError("");
+        setExportOpen(true);
+    };
+    const handleExport = async () => {
+        if (!exportDates.fromDate || !exportDates.toDate) return;
+        if (exportDates.fromDate > exportDates.toDate) {
+            setExportError("Từ ngày không được lớn hơn đến ngày");
+            return;
+        }
+        try {
+            setExporting(true);
+            setExportError("");
+            const response = await exportKphReport(exportDates);
+            const disposition = response.headers?.["content-disposition"] || "";
+            const fileName = disposition.match(/filename="?([^";]+)"?/i)?.[1]
+                || `Bao_cao_bien_ban_KPH_${exportDates.fromDate}_${exportDates.toDate}.zip`;
+            const url = window.URL.createObjectURL(response.data);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = fileName;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            window.URL.revokeObjectURL(url);
+            setExportOpen(false);
+        } catch (requestError) {
+            let message = "Không thể xuất báo cáo biên bản/KPH";
+            if (requestError.response?.data instanceof Blob) {
+                try { message = JSON.parse(await requestError.response.data.text()).message || message; } catch { /* giữ thông báo mặc định */ }
+            }
+            setExportError(message);
+        } finally {
+            setExporting(false);
+        }
+    };
 
     const kpis = [
         ["Tổng phiếu kiểm", overview.stats.totalInspections, TotalIcon, theme.palette.primary.main, false, ""],
@@ -335,9 +381,30 @@ export default function Dashboard() {
                 </Box>
                 <Stack direction="row" spacing={1} alignItems="center">
                     {activeFilterCount > 0 && <Chip size="small" color="primary" label={`${activeFilterCount} bộ lọc`} />}
+                    <Button variant="contained" startIcon={<DownloadIcon />} onClick={openExport}>Xuất biên bản / KPH</Button>
                     <Button variant="outlined" startIcon={<RefreshIcon />} onClick={() => loadData(appliedFilters)} disabled={refreshing}>Làm mới</Button>
                 </Stack>
             </Stack>
+
+            <Dialog open={exportOpen} onClose={() => !exporting && setExportOpen(false)} fullWidth maxWidth="xs">
+                <DialogTitle>Xuất dữ liệu biên bản / KPH</DialogTitle>
+                <DialogContent>
+                    <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                        File ZIP gồm báo cáo biên bản/KPH và bảng tổng hợp phát sinh trong sản xuất.
+                    </Typography>
+                    {exportError && <Alert severity="error" sx={{ mb: 2 }}>{exportError}</Alert>}
+                    <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
+                        <TextField fullWidth type="date" label="Từ ngày" value={exportDates.fromDate} disabled={exporting} onChange={(event) => setExportDates((current) => ({ ...current, fromDate: event.target.value }))} slotProps={{ inputLabel: { shrink: true } }} />
+                        <TextField fullWidth type="date" label="Đến ngày" value={exportDates.toDate} disabled={exporting} onChange={(event) => setExportDates((current) => ({ ...current, toDate: event.target.value }))} slotProps={{ inputLabel: { shrink: true } }} />
+                    </Stack>
+                </DialogContent>
+                <DialogActions>
+                    <Button color="inherit" disabled={exporting} onClick={() => setExportOpen(false)}>Hủy</Button>
+                    <Button variant="contained" startIcon={exporting ? <CircularProgress size={16} color="inherit" /> : <DownloadIcon />} disabled={exporting || !exportDates.fromDate || !exportDates.toDate} onClick={handleExport}>
+                        {exporting ? "Đang tạo file..." : "Xuất dữ liệu"}
+                    </Button>
+                </DialogActions>
+            </Dialog>
 
             {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
 

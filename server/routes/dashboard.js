@@ -3,6 +3,7 @@ const sql = require("mssql");
 
 const { poolPromise } = require("../db");
 const authenticateToken = require("../middlewares/auth.middleware");
+const { createKphReportArchive } = require('../services/kphReport.service');
 
 const router = express.Router();
 
@@ -54,6 +55,27 @@ router.get('/products', authenticateToken, async (req, res) => {
     } catch (error) {
         console.error('Get dashboard products error:', error);
         res.status(500).json({ message: 'Không tìm được sản phẩm' });
+    }
+});
+
+router.get('/export-kph', authenticateToken, async (req, res) => {
+    const fromDate = asDateOnly(req.query.fromDate);
+    const toDate = asDateOnly(req.query.toDate);
+    if (!fromDate || !toDate) return res.status(400).json({ message: 'Vui lòng chọn đầy đủ từ ngày và đến ngày' });
+    if (fromDate > toDate) return res.status(400).json({ message: 'Từ ngày không được lớn hơn đến ngày' });
+    const days = Math.round((new Date(`${toDate}T00:00:00`) - new Date(`${fromDate}T00:00:00`)) / 86400000) + 1;
+    if (days > 366) return res.status(400).json({ message: 'Khoảng thời gian xuất tối đa là 366 ngày' });
+    try {
+        const pool = await poolPromise;
+        const report = await createKphReportArchive(pool, fromDate, toDate);
+        res.setHeader('Content-Type', 'application/zip');
+        res.setHeader('Content-Disposition', `attachment; filename="${report.fileName}"`);
+        res.setHeader('X-Report-Records', String(report.counts.records));
+        res.setHeader('X-Report-Defects', String(report.counts.defects));
+        return res.send(report.buffer);
+    } catch (error) {
+        console.error('Export KPH report error:', error);
+        return res.status(500).json({ message: 'Không thể xuất báo cáo biên bản/KPH' });
     }
 });
 
