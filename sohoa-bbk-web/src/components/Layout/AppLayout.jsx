@@ -1,94 +1,56 @@
+import { Box, CssBaseline } from '@mui/material';
 import { Outlet } from 'react-router-dom';
-import {
-    AppBar,
-    Box,
-    CssBaseline,
-    IconButton,
-    Toolbar,
-    Typography,
-    Avatar,
-    Menu,
-    MenuItem
-} from '@mui/material';
-import MenuIcon from '@mui/icons-material/Menu';
 import { useState } from 'react';
+import AppHeader from './AppHeader';
 import Sidebar from './Sidebar';
-import { getCurrentUser, logout } from '../../utils/auth';
 
-const drawerWidth = 240;
+const DRAWER_WIDTH = 238;
+const COLLAPSED_WIDTH = 70;
 
 export default function AppLayout() {
-    const user = getCurrentUser();
+    const [collapsed, setCollapsed] = useState(false);
     const [mobileOpen, setMobileOpen] = useState(false);
-    const [anchorEl, setAnchorEl] = useState(null);
 
-    const toggleDrawer = () => {
-        setMobileOpen(!mobileOpen);
+    const handleToggleCollapse = () => {
+        setCollapsed(prev => !prev);
     };
 
     return (
-        <Box sx={{ display: 'flex', minHeight: '100vh' }}>
+        <Box sx={{ display: 'flex', minHeight: '100vh', bgcolor: '#f5f7fb' }}>
             <CssBaseline />
 
-            {/* ===== APP BAR ===== */}
-            <AppBar
-                position="fixed"
-                sx={{
-                    zIndex: (theme) => theme.zIndex.drawer + 1,
-                    ml: { sm: `${drawerWidth}px` },
-                    width: { sm: `calc(100% - ${drawerWidth}px)` }
-                }}
-            >
-                <Toolbar>
-                    <IconButton
-                        color="inherit"
-                        edge="start"
-                        onClick={toggleDrawer}
-                        sx={{ mr: 2, display: { sm: 'none' } }}
-                    >
-                        <MenuIcon />
-                    </IconButton>
-
-                    <Typography variant="h6" sx={{ flexGrow: 1 }}>
-                        Số hoá biên bản kiểm
-                    </Typography>
-
-                    <IconButton onClick={(e) => setAnchorEl(e.currentTarget)}>
-                        <Avatar sx={{ bgcolor: 'secondary.main' }}>
-                            {user?.fullName?.charAt(0) || 'U'}
-                        </Avatar>
-                    </IconButton>
-
-                    <Menu
-                        anchorEl={anchorEl}
-                        open={Boolean(anchorEl)}
-                        onClose={() => setAnchorEl(null)}
-                    >
-                        <MenuItem disabled>{user?.fullName}</MenuItem>
-                        <MenuItem onClick={logout}>Đăng xuất</MenuItem>
-                    </Menu>
-                </Toolbar>
-            </AppBar>
-
-            {/* ===== SIDEBAR ===== */}
-            <Sidebar
-                drawerWidth={drawerWidth}
-                mobileOpen={mobileOpen}
-                onClose={toggleDrawer}
+            <AppHeader
+                collapsed={collapsed}
+                drawerWidth={collapsed ? COLLAPSED_WIDTH : DRAWER_WIDTH}
+                onToggleCollapse={handleToggleCollapse}
+                onMobileToggle={() => setMobileOpen(!mobileOpen)}
             />
 
-            {/* ===== MAIN CONTENT (FIX CHUẨN) ===== */}
+            <Sidebar
+                collapsed={collapsed}
+                drawerWidth={DRAWER_WIDTH}
+                collapsedWidth={COLLAPSED_WIDTH}
+                mobileOpen={mobileOpen}
+                onMobileClose={() => setMobileOpen(false)}
+            />
+
             <Box
                 component="main"
                 sx={{
                     flexGrow: 1,
-                    p: 3,
-                    ml: { sm: `${drawerWidth}px` } // 🔥 DÒNG QUAN TRỌNG
+                    minWidth: 0,
+                    minHeight: '100dvh',
+                    transition: 'margin 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+                    ml: {
+                        sm: collapsed ? `${COLLAPSED_WIDTH}px` : `${DRAWER_WIDTH}px`
+                    },
+                    p: {
+                        xs: '12px max(12px, env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left))',
+                        md: 2
+                    }
                 }}
             >
-
-                {/* Spacer cho AppBar */}
-                <Toolbar />
+                <Box sx={{ height: 56 }} />
                 <Outlet />
             </Box>
         </Box>
