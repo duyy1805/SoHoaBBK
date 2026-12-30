@@ -116,6 +116,9 @@ export const PhieuKiemPrintTemplate = React.forwardRef(({
 
     // Lấy số lượng từ các nhóm kiểm (sections) tương ứng
     const khayQty = getSectionQuantity(name => name.includes("KHAY"));
+    const cartonQty = getSectionQuantity(name => name.includes("CARTON"));
+    const trayQuantity = [customData.Khay, phieu.Khay, khayQty, cartonQty]
+        .find(value => value != null && String(value).trim() !== "") ?? "";
     const palletQty = getSectionQuantity(name => name.includes("PALLET"));
     const productImageUrl = phieu?.ImageUrl ? getAssetUrl(phieu.ImageUrl) : "";
     const rawInspectionPlanLevel = String(sections?.[0]?.InspectionLevel || "").trim().toUpperCase();
@@ -896,7 +899,14 @@ export const PhieuKiemPrintTemplate = React.forwardRef(({
                                 </td>
                                 <td style={{ ...styles.infoTableLabel, paddingLeft: '8px' }}>Khay</td>
                                 <td style={styles.infoTableCell}>
-                                    <input name="Khay" className="custom-field" type="text" defaultValue={khayQty || customData.Khay || phieu.Khay || ''} style={styles.inputField} />
+                                    <input
+                                        key={`${phieu.Id}-khay-${trayQuantity}`}
+                                        name="Khay"
+                                        className="custom-field"
+                                        type="text"
+                                        defaultValue={trayQuantity}
+                                        style={styles.inputField}
+                                    />
                                 </td>
                                 <td style={styles.infoTableUnitCell}>cái</td>
                                 {/* <td style={styles.infoTableUnitCell}>hộp</td> */}
