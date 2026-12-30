@@ -91,7 +91,7 @@ export default function DoiTraKphWorkflow({ phieu, onChanged, onData }) {
     if (loading) return <Box sx={{ py: 3, display: 'grid', placeItems: 'center' }}><CircularProgress size={28} /></Box>;
     return <Stack spacing={2}>
         {Number(kphPhieu.PendingKcsCount) > 0 && <Alert severity="info">
-            KPH chung chưa mở: còn {kphPhieu.PendingKcsCount}/{kphPhieu.GroupPlanCount} kế hoạch chưa hoàn tất KCS và tạo phiếu nhập BTP.
+            KPH chung chưa mở: còn {kphPhieu.PendingKcsCount}/{kphPhieu.GroupPlanCount} kế hoạch chưa hoàn tất KCS hoặc còn thiếu phiếu nhập bắt buộc BTP.
         </Alert>}
         {phieu.TrangThai === 'TRA_LAI_KCS' && <Alert severity="error"><strong>Phiếu đã được trả về KCS:</strong> {phieu.LastReturnReason || phieu.LyDoTraLai || 'Chưa có lý do'}</Alert>}
 

@@ -1,5 +1,6 @@
 const express = require('express');
 const sql = require('mssql');
+const { warehouseType } = require('../services/doiTraVtReceipt');
 const { poolPromise } = require('../db');
 const authenticateToken = require('../middlewares/auth.middleware');
 const authorize = require('../middlewares/permission.middleware');
@@ -751,15 +752,15 @@ router.post('/summary-preview', authorizeDoiTraAccess, async (req, res) => {
                     processRow.KyHieu_QuyTrinhSanXuat AS MaQuyTrinhSanXuat,
                     processRow.Ten_QuyTrinhSanXuat,
                     receiptLink.TrangThai,receiptLink.CreatedAt,receipt.TrangThai AS ErpTrangThai,
-                    orderProduct.ItemCode AS MaBtp,orderProduct.Ten_SanPham AS TenBtp,
+                    COALESCE(receiptDetail.MaterialCode,orderProduct.ItemCode) AS MaBtp,COALESCE(receiptDetail.MaterialName,orderProduct.Ten_SanPham) AS TenBtp,
                     productionLot.So_LoSanXuat AS SoLoSanXuat
                 FROM #SelectedPhieu selected
                 JOIN dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP receiptLink
                   ON receiptLink.PhieuId=selected.Id
-                LEFT JOIN TAG_QTKD.dbo.PhieuNhapBTP receipt
-                  ON receipt.ID_PhieuNhapBTP=receiptLink.SourcePhieuNhapBtpId
-                LEFT JOIN TAG_QTKD.dbo.PhieuNhapBTP_ChiTiet receiptDetail
-                  ON receiptDetail.ID_PhieuNhapBTP=receipt.ID_PhieuNhapBTP
+                LEFT JOIN dbo.v_DTPL_ERP_Receipt receipt
+                  ON receipt.ID_PhieuNhapBTP=COALESCE(receiptLink.SourcePhieuNhapBtpId,receiptLink.SourcePhieuNhapVtId) AND receipt.ReceiptType=receiptLink.ReceiptType
+                LEFT JOIN dbo.v_DTPL_ERP_ReceiptDetail receiptDetail
+                  ON receiptDetail.ID_PhieuNhapBTP=receipt.ID_PhieuNhapBTP AND receiptDetail.ReceiptType=receipt.ReceiptType
                 LEFT JOIN TAG_QTKD.dbo.DonHang_SanPham orderProduct
                   ON orderProduct.ID_DonHang_SanPham=receiptDetail.ID_DonHang_SanPham
                 LEFT JOIN TAG_QTKD.dbo.DonHang_LoSanXuat productionLot
@@ -862,14 +863,14 @@ router.post('/summary-export', authorizeDoiTraAccess, async (req, res) => {
                     receiptLink.SoPhieuNhapBtp,receiptLink.SoLuongBtpLoi,
                     warehouse.Ten_Kho AS TenKhoNhap,processRow.Ten_QuyTrinhSanXuat,
                     receiptLink.TrangThai,receiptLink.CreatedAt,receipt.TrangThai AS ErpTrangThai,
-                    orderProduct.ItemCode AS MaBtp,orderProduct.Ten_SanPham AS TenBtp,
+                    COALESCE(receiptDetail.MaterialCode,orderProduct.ItemCode) AS MaBtp,COALESCE(receiptDetail.MaterialName,orderProduct.Ten_SanPham) AS TenBtp,
                     productionLot.So_LoSanXuat AS SoLoSanXuat
                 FROM #SelectedPhieu selected
                 JOIN dbo.DOI_TRA_PHOI_LOI phieu ON phieu.Id=selected.Id
                 JOIN dbo.DOI_TRA_PHOI_LOI_NHOM nhom ON nhom.Id=phieu.NhomPhieuId
                 JOIN dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP receiptLink ON receiptLink.PhieuId=selected.Id
-                LEFT JOIN TAG_QTKD.dbo.PhieuNhapBTP receipt ON receipt.ID_PhieuNhapBTP=receiptLink.SourcePhieuNhapBtpId
-                LEFT JOIN TAG_QTKD.dbo.PhieuNhapBTP_ChiTiet receiptDetail ON receiptDetail.ID_PhieuNhapBTP=receipt.ID_PhieuNhapBTP
+                LEFT JOIN dbo.v_DTPL_ERP_Receipt receipt ON receipt.ID_PhieuNhapBTP=COALESCE(receiptLink.SourcePhieuNhapBtpId,receiptLink.SourcePhieuNhapVtId) AND receipt.ReceiptType=receiptLink.ReceiptType
+                LEFT JOIN dbo.v_DTPL_ERP_ReceiptDetail receiptDetail ON receiptDetail.ID_PhieuNhapBTP=receipt.ID_PhieuNhapBTP AND receiptDetail.ReceiptType=receipt.ReceiptType
                 LEFT JOIN TAG_QTKD.dbo.DonHang_SanPham orderProduct ON orderProduct.ID_DonHang_SanPham=receiptDetail.ID_DonHang_SanPham
                 LEFT JOIN TAG_QTKD.dbo.DonHang_LoSanXuat productionLot ON productionLot.ID_DonHang_LoSanXuat=receiptDetail.ID_DonHang_LoSanXuat
                 LEFT JOIN TAG_QTKD.dbo.DM_Kho warehouse ON warehouse.ID_Kho=receiptLink.SourceKhoNhapId
@@ -941,37 +942,37 @@ router.get('/', authorizeDoiTraAccess, async (req, res) => {
                 OUTER APPLY(SELECT
                     STUFF((SELECT N', '+activeLink.SoPhieuNhapBtp
                         FROM dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP activeLink
-                        JOIN TAG_QTKD.dbo.PhieuNhapBTP activeReceipt
-                          ON activeReceipt.ID_PhieuNhapBTP=activeLink.SourcePhieuNhapBtpId
+                        JOIN dbo.v_DTPL_ERP_Receipt activeReceipt
+                          ON activeReceipt.ID_PhieuNhapBTP=COALESCE(activeLink.SourcePhieuNhapBtpId,activeLink.SourcePhieuNhapVtId) AND activeReceipt.ReceiptType=activeLink.ReceiptType
                         WHERE activeLink.PhieuId=phieu.Id AND activeLink.TrangThai=N'ACTIVE'
                           AND activeReceipt.TonTai=1
                         ORDER BY activeLink.Id
                         FOR XML PATH(N''),TYPE).value(N'.',N'nvarchar(max)'),1,2,N'') AS SoPhieuNhapBtp,
                     CASE WHEN EXISTS(SELECT 1 FROM dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP activeLink
-                            JOIN TAG_QTKD.dbo.PhieuNhapBTP activeReceipt
-                              ON activeReceipt.ID_PhieuNhapBTP=activeLink.SourcePhieuNhapBtpId
+                            JOIN dbo.v_DTPL_ERP_Receipt activeReceipt
+                              ON activeReceipt.ID_PhieuNhapBTP=COALESCE(activeLink.SourcePhieuNhapBtpId,activeLink.SourcePhieuNhapVtId) AND activeReceipt.ReceiptType=activeLink.ReceiptType
                             WHERE activeLink.PhieuId=phieu.Id AND activeLink.TrangThai=N'ACTIVE'
                               AND activeReceipt.TonTai=1)
                         AND NOT EXISTS(SELECT 1 FROM dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP activeLink
-                            JOIN TAG_QTKD.dbo.PhieuNhapBTP activeReceipt
-                              ON activeReceipt.ID_PhieuNhapBTP=activeLink.SourcePhieuNhapBtpId
+                            JOIN dbo.v_DTPL_ERP_Receipt activeReceipt
+                              ON activeReceipt.ID_PhieuNhapBTP=COALESCE(activeLink.SourcePhieuNhapBtpId,activeLink.SourcePhieuNhapVtId) AND activeReceipt.ReceiptType=activeLink.ReceiptType
                             WHERE activeLink.PhieuId=phieu.Id AND activeLink.TrangThai=N'ACTIVE'
                               AND activeReceipt.TonTai=1 AND activeReceipt.TrangThai<>5)
                         THEN CONVERT(TINYINT,5)
                         WHEN NOT EXISTS(SELECT 1 FROM dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP activeLink
-                            JOIN TAG_QTKD.dbo.PhieuNhapBTP activeReceipt
-                              ON activeReceipt.ID_PhieuNhapBTP=activeLink.SourcePhieuNhapBtpId
+                            JOIN dbo.v_DTPL_ERP_Receipt activeReceipt
+                              ON activeReceipt.ID_PhieuNhapBTP=COALESCE(activeLink.SourcePhieuNhapBtpId,activeLink.SourcePhieuNhapVtId) AND activeReceipt.ReceiptType=activeLink.ReceiptType
                             WHERE activeLink.PhieuId=phieu.Id AND activeLink.TrangThai=N'ACTIVE'
                               AND activeReceipt.TonTai=1 AND activeReceipt.TrangThai NOT IN(4,5))
                          AND EXISTS(SELECT 1 FROM dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP activeLink
-                            JOIN TAG_QTKD.dbo.PhieuNhapBTP activeReceipt
-                              ON activeReceipt.ID_PhieuNhapBTP=activeLink.SourcePhieuNhapBtpId
+                            JOIN dbo.v_DTPL_ERP_Receipt activeReceipt
+                              ON activeReceipt.ID_PhieuNhapBTP=COALESCE(activeLink.SourcePhieuNhapBtpId,activeLink.SourcePhieuNhapVtId) AND activeReceipt.ReceiptType=activeLink.ReceiptType
                             WHERE activeLink.PhieuId=phieu.Id AND activeLink.TrangThai=N'ACTIVE'
                               AND activeReceipt.TonTai=1 AND activeReceipt.TrangThai=4)
                         THEN CONVERT(TINYINT,4) ELSE CONVERT(TINYINT,0) END AS PhieuNhapErpTrangThai,
                     CASE WHEN NOT EXISTS(SELECT 1 FROM dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP activeLink
-                            JOIN TAG_QTKD.dbo.PhieuNhapBTP activeReceipt
-                              ON activeReceipt.ID_PhieuNhapBTP=activeLink.SourcePhieuNhapBtpId
+                            JOIN dbo.v_DTPL_ERP_Receipt activeReceipt
+                              ON activeReceipt.ID_PhieuNhapBTP=COALESCE(activeLink.SourcePhieuNhapBtpId,activeLink.SourcePhieuNhapVtId) AND activeReceipt.ReceiptType=activeLink.ReceiptType
                             WHERE activeLink.PhieuId=phieu.Id AND activeLink.TrangThai=N'ACTIVE'
                               AND activeReceipt.TonTai=1 AND activeLink.WarehouseConfirmedAt IS NULL)
                         THEN (SELECT MAX(activeLink.WarehouseConfirmedAt)
@@ -2196,11 +2197,10 @@ router.post('/:id/actions/:actionCode', authorizeDoiTraAccess, async (req, res) 
     }));
     const supportedActions = ['KCS_SUBMIT', 'KCS_RESUBMIT', 'KCS_RECREATE_RECEIPT', 'TBP_CONFIRM', 'TBP_RETURN', 'B7_CONFIRM', 'KHO_CONFIRM', 'KHO_CANCEL', 'STOCK_CARD_RECORD'];
     const invalidReceiptDraft = receiptDrafts.some((item) => !item.warehouseId || item.warehouseId > 32767
-        || !item.processId || item.processId > 255 || !Number.isFinite(item.quantity) || item.quantity <= 0
+        || item.processId > 255 || !Number.isFinite(item.quantity) || item.quantity <= 0
         || Math.abs(item.quantity * 100 - Math.round(item.quantity * 100)) > 1e-8 || !item.phoiIds.length);
-    const duplicateProcess = new Set(receiptDrafts.map((item) => item.processId)).size !== receiptDrafts.length;
-    if (isReceiptCreation && (!receiptDrafts.length || invalidReceiptDraft || duplicateProcess)) {
-        return res.status(400).json({ message: 'Danh sách phiếu nhập BTP dự kiến không hợp lệ hoặc bị trùng loại BTP' });
+    if (isReceiptCreation && (!receiptDrafts.length || invalidReceiptDraft)) {
+        return res.status(400).json({ message: 'Danh sách kho và vật tư không hợp lệ' });
     }
     if (!phieuId || !rowVersion || !supportedActions.includes(actionCode)
         || (ghiChu?.length || 0) > 1000 || (['TBP_RETURN', 'KHO_CANCEL'].includes(actionCode) && !ghiChu)
@@ -2262,8 +2262,8 @@ router.post('/:id/actions/:actionCode', authorizeDoiTraAccess, async (req, res) 
                         AND phieu.TrangThai<>N'DA_HUY'
                         AND EXISTS(SELECT 1
                             FROM dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP receiptLink
-                            JOIN TAG_QTKD.dbo.PhieuNhapBTP receipt
-                              ON receipt.ID_PhieuNhapBTP=receiptLink.SourcePhieuNhapBtpId
+                            JOIN dbo.v_DTPL_ERP_Receipt receipt
+                              ON receipt.ID_PhieuNhapBTP=COALESCE(receiptLink.SourcePhieuNhapBtpId,receiptLink.SourcePhieuNhapVtId) AND receipt.ReceiptType=receiptLink.ReceiptType
                             WHERE receiptLink.PhieuId=phieu.Id AND receiptLink.TrangThai=N'ACTIVE'
                               AND receipt.TonTai=1 AND receipt.TrangThai=0
                               AND receiptLink.WarehouseConfirmedAt IS NULL))
@@ -2272,14 +2272,14 @@ router.post('/:id/actions/:actionCode', authorizeDoiTraAccess, async (req, res) 
                         AND phieu.TrangThai<>N'DA_HUY'
                         AND EXISTS(SELECT 1
                             FROM dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP receiptLink
-                            JOIN TAG_QTKD.dbo.PhieuNhapBTP receipt
-                              ON receipt.ID_PhieuNhapBTP=receiptLink.SourcePhieuNhapBtpId
+                            JOIN dbo.v_DTPL_ERP_Receipt receipt
+                              ON receipt.ID_PhieuNhapBTP=COALESCE(receiptLink.SourcePhieuNhapBtpId,receiptLink.SourcePhieuNhapVtId) AND receipt.ReceiptType=receiptLink.ReceiptType
                             WHERE receiptLink.PhieuId=phieu.Id AND receiptLink.TrangThai=N'ACTIVE'
                               AND receipt.TonTai=1 AND receipt.TrangThai<>5)
                         AND NOT EXISTS(SELECT 1
                             FROM dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP receiptLink
-                            JOIN TAG_QTKD.dbo.PhieuNhapBTP receipt
-                              ON receipt.ID_PhieuNhapBTP=receiptLink.SourcePhieuNhapBtpId
+                            JOIN dbo.v_DTPL_ERP_Receipt receipt
+                              ON receipt.ID_PhieuNhapBTP=COALESCE(receiptLink.SourcePhieuNhapBtpId,receiptLink.SourcePhieuNhapVtId) AND receipt.ReceiptType=receiptLink.ReceiptType
                             WHERE receiptLink.PhieuId=phieu.Id AND receiptLink.TrangThai=N'ACTIVE'
                               AND (receipt.TonTai<>1 OR receipt.TrangThai=5)))
                     OR (@ActionCode=N'KCS_RECREATE_RECEIPT' AND workflowRow.VersionNo>=6
@@ -2294,8 +2294,8 @@ router.post('/:id/actions/:actionCode', authorizeDoiTraAccess, async (req, res) 
                         AND phieu.TrangThai<>N'DA_HUY'
                         AND EXISTS(SELECT 1
                             FROM dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP receiptLink
-                            JOIN TAG_QTKD.dbo.PhieuNhapBTP receipt
-                              ON receipt.ID_PhieuNhapBTP=receiptLink.SourcePhieuNhapBtpId
+                            JOIN dbo.v_DTPL_ERP_Receipt receipt
+                              ON receipt.ID_PhieuNhapBTP=COALESCE(receiptLink.SourcePhieuNhapBtpId,receiptLink.SourcePhieuNhapVtId) AND receipt.ReceiptType=receiptLink.ReceiptType
                             WHERE receiptLink.PhieuId=phieu.Id AND receiptLink.TrangThai=N'ACTIVE'
                               AND receipt.TonTai=1 AND receipt.TrangThai=4
                               AND receiptLink.StockCardRecordedAt IS NULL)));
@@ -2306,12 +2306,20 @@ router.post('/:id/actions/:actionCode', authorizeDoiTraAccess, async (req, res) 
             started = false;
             return res.status(409).json({ message: 'Phiếu đã thay đổi hoặc hành động không còn hợp lệ' });
         }
+        if (['KHO_CONFIRM', 'STOCK_CARD_RECORD'].includes(actionCode)) {
+            const vtLinks = await new sql.Request(transaction).input('Id', sql.Int, phieuId).query(`
+                SELECT TOP 1 Id FROM dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP
+                WHERE PhieuId=@Id AND TrangThai=N'ACTIVE' AND ReceiptType='VT';`);
+            if (vtLinks.recordset?.length) throw Object.assign(new Error('Phiếu nhập VT được xác nhận và ghi thẻ kho trên ERP.'), { number: 52425 });
+        }
         if (!await canRunWorkflowAction(transaction, req.user, workflowAction, actionCode)) {
             await transaction.rollback();
             started = false;
             return res.status(403).json({ message: 'Bạn không có quyền thực hiện hành động này' });
         }
 
+        const btpReceiptDrafts = [];
+        const vtWarehouseIds = new Set();
         if (isReceiptCreation) {
             const submittedPhoiIds = receiptDrafts.flatMap((item) => item.phoiIds);
             if (new Set(submittedPhoiIds).size !== submittedPhoiIds.length) {
@@ -2328,6 +2336,20 @@ router.post('/:id/actions/:actionCode', authorizeDoiTraAccess, async (req, res) 
             const coverageRow = coverage.recordset?.[0];
             if (Number(coverageRow?.RequiredCount) !== Number(coverageRow?.SubmittedCount)) {
                 throw Object.assign(new Error('Mỗi vật tư lỗi phải được xếp vào đúng một phiếu nhập dự kiến.'), { number: 52120 });
+            }
+            for (const draft of receiptDrafts) {
+                if (await warehouseType(transaction, draft.warehouseId) === 'VT') {
+                    vtWarehouseIds.add(draft.warehouseId);
+                } else {
+                    btpReceiptDrafts.push(draft);
+                }
+            }
+            const btpGroups = new Set(btpReceiptDrafts.map((draft) => `${draft.warehouseId}:${draft.processId}`));
+            if (btpGroups.size !== btpReceiptDrafts.length) {
+                throw Object.assign(new Error('Các nhóm nhập BTP bị trùng kho và loại BTP.'), { number: 52425 });
+            }
+            if (!isKcsCompletion && !btpReceiptDrafts.length) {
+                throw Object.assign(new Error('Chỉ tạo lại phiếu nhập cho kho BTP.'), { number: 52425 });
             }
         }
 
@@ -2353,12 +2375,12 @@ router.post('/:id/actions/:actionCode', authorizeDoiTraAccess, async (req, res) 
                 planId: issuePlanId,
                 warehouseId: issueWarehouseId
             });
-        } else if (isReceiptCreation) {
+        } else if (btpReceiptDrafts.length) {
             generatedReceipt = await createDoiTraDefectReceipts(transaction, {
                 phieuId,
                 userId: userIdOf(req),
                 soPhieu: workflowAction.SoPhieu,
-                receipts: receiptDrafts.map((item) => ({
+                receipts: btpReceiptDrafts.map((item) => ({
                     ...item,
                     phoiItems: item.phoiIds.map((phoiId) => ({
                         phoiId,
@@ -2403,6 +2425,10 @@ router.post('/:id/actions/:actionCode', authorizeDoiTraAccess, async (req, res) 
             .input('ToStatus', sql.NVarChar(80), workflowAction.ToStatusCode)
             .input('ToStepId', sql.Int, workflowAction.ToStepId)
             .input('GhiChu', sql.NVarChar(1000), ghiChu)
+            .input('VtWarehouseNote', sql.NVarChar(1000), vtWarehouseIds.size
+                ? `Kho VT đã chọn: ${[...vtWarehouseIds].join(', ')}. Không tạo phiếu nhập VT.`.slice(0, 1000)
+                : null)
+            .input('SkipWarehouseReceipt', sql.Bit, isKcsCompletion && vtWarehouseIds.size > 0 && btpReceiptDrafts.length === 0)
             .query(`
                 IF @ActionCode IN (N'KCS_SUBMIT',N'KCS_RESUBMIT')
                 BEGIN
@@ -2566,6 +2592,10 @@ router.post('/:id/actions/:actionCode', authorizeDoiTraAccess, async (req, res) 
                     (PhieuId,ActionCode,FromStatus,ToStatus,ActionBy,GhiChu)
                 SELECT @PhieuId,@ActionCode,@FromStatus,TrangThai,@UserId,@GhiChu
                 FROM dbo.DOI_TRA_PHOI_LOI WHERE Id=@PhieuId;
+                IF @VtWarehouseNote IS NOT NULL
+                    INSERT dbo.DOI_TRA_PHOI_LOI_HISTORY(PhieuId,ActionCode,FromStatus,ToStatus,ActionBy,GhiChu)
+                    SELECT Id,CASE WHEN @SkipWarehouseReceipt=1 THEN N'KCS_VT_NO_RECEIPT' ELSE N'KCS_VT_WAREHOUSE_SELECTED' END,
+                        TrangThai,TrangThai,@UserId,@VtWarehouseNote FROM dbo.DOI_TRA_PHOI_LOI WHERE Id=@PhieuId;
                 SELECT Id,SoPhieu,TrangThai,RowVersion FROM dbo.DOI_TRA_PHOI_LOI WHERE Id=@PhieuId;
             `);
         await transaction.commit();
@@ -2782,24 +2812,24 @@ router.get('/:id', authorizeDoiTraAccess, async (req, res) => {
                 ORDER BY CASE WHEN issueLink.TrangThai=N'ACTIVE' THEN 0 ELSE 1 END,
                     issueLink.CreatedAt DESC,issueLink.Id DESC;
 
-                SELECT receiptLink.Id,receiptLink.SourcePhieuNhapBtpId,receiptLink.SoPhieuNhapBtp,
+                SELECT receiptLink.Id,receiptLink.ReceiptType,receiptLink.SourcePhieuNhapVtId,receiptLink.SourcePhieuNhapBtpId,receiptLink.SoPhieuNhapBtp,
                     receiptLink.SoLuongBtpLoi,receiptLink.SourceKhoNhapId,warehouse.Ten_Kho AS TenKhoNhap,
                     receiptLink.SourceQuyTrinhSanXuatId,
                     processRow.KyHieu_QuyTrinhSanXuat AS MaQuyTrinhSanXuat,
                     processRow.Ten_QuyTrinhSanXuat,
                     receiptLink.TrangThai,receiptLink.CreatedAt,receiptLink.CancelledAt,receiptLink.CancelReason,
-                    receiptLink.WarehouseConfirmedBy,receiptLink.WarehouseConfirmedAt,
-                    COALESCE(NULLIF(warehouseActor.FullName,N''),warehouseActor.Username) AS TenKhoXacNhan,
-                    receiptLink.StockCardRecordedBy,receiptLink.StockCardRecordedAt,
-                    COALESCE(NULLIF(stockCardActor.FullName,N''),stockCardActor.Username) AS TenNguoiGhiTheKho,
+                    receiptLink.WarehouseConfirmedBy,COALESCE(receiptLink.WarehouseConfirmedAt,receipt.Ngay_PheDuyet1) AS WarehouseConfirmedAt,
+                    COALESCE(NULLIF(warehouseActor.FullName,N''),warehouseActor.Username,erpWarehouseActor.TenDangNhap) AS TenKhoXacNhan,
+                    receiptLink.StockCardRecordedBy,COALESCE(receiptLink.StockCardRecordedAt,receipt.Ngay_PheDuyet2) AS StockCardRecordedAt,
+                    COALESCE(NULLIF(stockCardActor.FullName,N''),stockCardActor.Username,erpStockActor.TenDangNhap) AS TenNguoiGhiTheKho,
                     receipt.TrangThai AS ErpTrangThai,receipt.TonTai,
-                    orderProduct.ItemCode AS MaBtp,orderProduct.Ten_SanPham AS TenBtp,
+                    COALESCE(receiptDetail.MaterialCode,orderProduct.ItemCode) AS MaBtp,COALESCE(receiptDetail.MaterialName,orderProduct.Ten_SanPham) AS TenBtp,
                     productionLot.So_LoSanXuat AS SoLoSanXuat
                 FROM dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP receiptLink
-                LEFT JOIN TAG_QTKD.dbo.PhieuNhapBTP receipt
-                  ON receipt.ID_PhieuNhapBTP=receiptLink.SourcePhieuNhapBtpId
-                LEFT JOIN TAG_QTKD.dbo.PhieuNhapBTP_ChiTiet receiptDetail
-                  ON receiptDetail.ID_PhieuNhapBTP=receipt.ID_PhieuNhapBTP
+                LEFT JOIN dbo.v_DTPL_ERP_Receipt receipt
+                  ON receipt.ID_PhieuNhapBTP=COALESCE(receiptLink.SourcePhieuNhapBtpId,receiptLink.SourcePhieuNhapVtId) AND receipt.ReceiptType=receiptLink.ReceiptType
+                LEFT JOIN dbo.v_DTPL_ERP_ReceiptDetail receiptDetail
+                  ON receiptDetail.ID_PhieuNhapBTP=receipt.ID_PhieuNhapBTP AND receiptDetail.ReceiptType=receipt.ReceiptType
                 LEFT JOIN TAG_QTKD.dbo.DonHang_SanPham orderProduct
                   ON orderProduct.ID_DonHang_SanPham=receiptDetail.ID_DonHang_SanPham
                 LEFT JOIN TAG_QTKD.dbo.DonHang_LoSanXuat productionLot
@@ -2807,13 +2837,15 @@ router.get('/:id', authorizeDoiTraAccess, async (req, res) => {
                 LEFT JOIN TAG_QTKD.dbo.DM_Kho warehouse ON warehouse.ID_Kho=receiptLink.SourceKhoNhapId
                 LEFT JOIN TAG_QTKD.dbo.DM_QuyTrinhSanXuat processRow
                   ON processRow.ID_QuyTrinhSanXuat=receiptLink.SourceQuyTrinhSanXuatId
+                LEFT JOIN TAG_System.dbo.TaiKhoanDangNhap erpWarehouseActor ON erpWarehouseActor.ID_TaiKhoanDangNhap=receipt.TaiKhoan_PheDuyet1
                 LEFT JOIN dbo.USERS warehouseActor ON warehouseActor.Id=receiptLink.WarehouseConfirmedBy
+                LEFT JOIN TAG_System.dbo.TaiKhoanDangNhap erpStockActor ON erpStockActor.ID_TaiKhoanDangNhap=receipt.TaiKhoan_PheDuyet2
                 LEFT JOIN dbo.USERS stockCardActor ON stockCardActor.Id=receiptLink.StockCardRecordedBy
                 WHERE receiptLink.PhieuId=@PhieuId
                 ORDER BY CASE WHEN receiptLink.TrangThai=N'ACTIVE' THEN 0 ELSE 1 END,
                     receiptLink.CreatedAt DESC,receiptLink.Id DESC;
 
-                SELECT warehouse.ID_Kho AS Id,warehouse.Ten_Kho AS TenKho
+                SELECT warehouse.ID_Kho AS Id,warehouse.Ten_Kho AS TenKho,warehouse.LoaiKho
                 FROM TAG_QTKD.dbo.DM_Kho warehouse
                 WHERE warehouse.SuDung=1 AND warehouse.TonTai=1
                 ORDER BY warehouse.Ten_Kho,warehouse.ID_Kho;
@@ -2829,8 +2861,8 @@ router.get('/:id', authorizeDoiTraAccess, async (req, res) => {
                 JOIN dbo.DOI_TRA_PHOI_LOI_PLAN planRow ON planRow.PhieuId=child.Id
                 LEFT JOIN dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP receiptLink
                   ON receiptLink.PhieuId=child.Id AND receiptLink.TrangThai=N'ACTIVE'
-                LEFT JOIN TAG_QTKD.dbo.PhieuNhapBTP receipt
-                  ON receipt.ID_PhieuNhapBTP=receiptLink.SourcePhieuNhapBtpId
+                LEFT JOIN dbo.v_DTPL_ERP_Receipt receipt
+                  ON receipt.ID_PhieuNhapBTP=COALESCE(receiptLink.SourcePhieuNhapBtpId,receiptLink.SourcePhieuNhapVtId) AND receipt.ReceiptType=receiptLink.ReceiptType
                 WHERE currentRow.Id=@PhieuId
                 ORDER BY child.ThuTuKeHoach,child.Id;
 
@@ -2903,12 +2935,14 @@ router.get('/:id', authorizeDoiTraAccess, async (req, res) => {
         const activeReceipts = receiptLinks.filter((item) => item.TrangThai === 'ACTIVE');
         const activeReceipt = activeReceipts[0];
         const canEditReceiptBtpType = activeReceipts.length === 1
+            && activeReceipt.ReceiptType === 'BTP'
             && Number(activeReceipt.TonTai) === 1
             && Number(activeReceipt.ErpTrangThai) === 0
             && phieu.TrangThai !== 'DA_HUY'
             && (isAdmin(req.user) || (hasPermission(req.user, 'THUC_HIEN_KIEM')
                 && [Number(phieu.NguoiLapId), Number(phieu.KcsCompletedBy)].includes(userId)));
-        const canConfirmWarehouse = workflowVersion >= 6
+        const canConfirmWarehouse = activeReceipts.every((item) => item.ReceiptType === 'BTP')
+            && workflowVersion >= 6
             && Boolean(phieu.KcsCompletedAt)
             && phieu.TrangThai !== 'DA_HUY'
             && activeReceipts.length > 0
@@ -2930,7 +2964,8 @@ router.get('/:id', authorizeDoiTraAccess, async (req, res) => {
             && receiptLinks.some((item) => item.TrangThai === 'CANCELLED')
             && (isAdmin(req.user) || (hasPermission(req.user, 'THUC_HIEN_KIEM')
                 && Number(phieu.NguoiLapId) === userId));
-        const canRecordStockCard = workflowVersion >= 6
+        const canRecordStockCard = activeReceipts.every((item) => item.ReceiptType === 'BTP')
+            && workflowVersion >= 6
             && Boolean(phieu.KcsCompletedAt)
             && phieu.TrangThai !== 'DA_HUY'
             && activeReceipts.length > 0
@@ -3094,8 +3129,8 @@ router.delete('/:id', requireExactPermission('XOA_HO_SO_KCS'), async (req, res) 
                 ) THROW 52131,N'Phiếu còn lệnh xuất vật tư bổ sung tồn tại trên ERP. Hãy xóa lệnh xuất trước khi xóa phiếu.',1;
                 IF EXISTS(
                     SELECT 1 FROM dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP receiptLink
-                    JOIN TAG_QTKD.dbo.PhieuNhapBTP receipt
-                      ON receipt.ID_PhieuNhapBTP=receiptLink.SourcePhieuNhapBtpId
+                    JOIN dbo.v_DTPL_ERP_Receipt receipt
+                      ON receipt.ID_PhieuNhapBTP=COALESCE(receiptLink.SourcePhieuNhapBtpId,receiptLink.SourcePhieuNhapVtId) AND receipt.ReceiptType=receiptLink.ReceiptType
                     WHERE receiptLink.PhieuId=@PhieuId AND receipt.TonTai=1
                 ) THROW 52132,N'Phiếu còn phiếu nhập BTP lỗi tồn tại trên ERP. Hãy hủy phiếu nhập trước khi xóa.',1;
 

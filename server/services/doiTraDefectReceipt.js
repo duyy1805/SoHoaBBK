@@ -1,4 +1,5 @@
 const sql = require('mssql');
+const { warehouseType, createVtReceipt, actOnVtReceipts } = require('./doiTraVtReceipt');
 
 const RECEIPT_VALIDATION_ERROR_MIN = 52410;
 const RECEIPT_VALIDATION_ERROR_MAX = 52439;
@@ -8,18 +9,18 @@ const getActiveDefectReceipt = async (executor, phieuId) => {
     const result = await requestFor(executor)
         .input('PhieuId', sql.Int, phieuId)
         .query(`
-            SELECT linkRow.Id,linkRow.PhieuId,linkRow.SourcePhieuNhapBtpId,
+            SELECT linkRow.Id,linkRow.PhieuId,linkRow.SourcePhieuNhapBtpId,linkRow.SourcePhieuNhapVtId,linkRow.ReceiptType,
                 linkRow.SoPhieuNhapBtp,linkRow.SoLuongBtpLoi,linkRow.SourceKhoNhapId,
                 linkRow.SourceQuyTrinhSanXuatId,linkRow.TrangThai,linkRow.CreatedAt,
                 receipt.TrangThai AS ErpTrangThai,receipt.TonTai,
                 warehouse.Ten_Kho AS TenKhoNhap,processRow.Ten_QuyTrinhSanXuat AS TenQuyTrinhSanXuat,
-                orderProduct.ItemCode AS MaBtp,orderProduct.Ten_SanPham AS TenBtp,
+                COALESCE(detailRow.MaterialCode,orderProduct.ItemCode) AS MaBtp,COALESCE(detailRow.MaterialName,orderProduct.Ten_SanPham) AS TenBtp,
                 productionLot.So_LoSanXuat AS SoLoSanXuat
             FROM dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP linkRow
-            LEFT JOIN TAG_QTKD.dbo.PhieuNhapBTP receipt
-              ON receipt.ID_PhieuNhapBTP=linkRow.SourcePhieuNhapBtpId
-            LEFT JOIN TAG_QTKD.dbo.PhieuNhapBTP_ChiTiet detailRow
-              ON detailRow.ID_PhieuNhapBTP=receipt.ID_PhieuNhapBTP
+            LEFT JOIN dbo.v_DTPL_ERP_Receipt receipt
+              ON receipt.ID_PhieuNhapBTP=COALESCE(linkRow.SourcePhieuNhapBtpId,linkRow.SourcePhieuNhapVtId) AND receipt.ReceiptType=linkRow.ReceiptType
+            LEFT JOIN dbo.v_DTPL_ERP_ReceiptDetail detailRow
+              ON detailRow.ID_PhieuNhapBTP=receipt.ID_PhieuNhapBTP AND detailRow.ReceiptType=receipt.ReceiptType
             LEFT JOIN TAG_QTKD.dbo.DonHang_SanPham orderProduct
               ON orderProduct.ID_DonHang_SanPham=detailRow.ID_DonHang_SanPham
             LEFT JOIN TAG_QTKD.dbo.DonHang_LoSanXuat productionLot
@@ -35,15 +36,15 @@ const getActiveDefectReceipt = async (executor, phieuId) => {
 const getActiveDefectReceipts = async (executor, phieuId) => {
     const result = await requestFor(executor)
         .input('PhieuId', sql.Int, phieuId)
-        .query(`SELECT linkRow.Id,linkRow.PhieuId,linkRow.SourcePhieuNhapBtpId,
+        .query(`SELECT linkRow.Id,linkRow.PhieuId,linkRow.SourcePhieuNhapBtpId,linkRow.SourcePhieuNhapVtId,linkRow.ReceiptType,
             linkRow.SoPhieuNhapBtp,linkRow.SoLuongBtpLoi,linkRow.SourceKhoNhapId,
             linkRow.SourceQuyTrinhSanXuatId,linkRow.TrangThai,linkRow.CreatedAt,
-            linkRow.WarehouseConfirmedBy,linkRow.WarehouseConfirmedAt,
-            linkRow.StockCardRecordedBy,linkRow.StockCardRecordedAt,
+            linkRow.WarehouseConfirmedBy,COALESCE(linkRow.WarehouseConfirmedAt,receipt.Ngay_PheDuyet1) WarehouseConfirmedAt,
+            linkRow.StockCardRecordedBy,COALESCE(linkRow.StockCardRecordedAt,receipt.Ngay_PheDuyet2) StockCardRecordedAt,
             receipt.TrangThai AS ErpTrangThai,receipt.TonTai
         FROM dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP linkRow
-        JOIN TAG_QTKD.dbo.PhieuNhapBTP receipt
-          ON receipt.ID_PhieuNhapBTP=linkRow.SourcePhieuNhapBtpId
+        JOIN dbo.v_DTPL_ERP_Receipt receipt
+          ON receipt.ID_PhieuNhapBTP=COALESCE(linkRow.SourcePhieuNhapBtpId,linkRow.SourcePhieuNhapVtId) AND receipt.ReceiptType=linkRow.ReceiptType
         WHERE linkRow.PhieuId=@PhieuId AND linkRow.TrangThai=N'ACTIVE'
         ORDER BY linkRow.Id;`);
     return result.recordset || [];
@@ -150,6 +151,8 @@ const allocateReceiptNumber = async (executor) => {
 const createDoiTraDefectReceipt = async (executor, {
     phieuId, userId, soPhieu, quantity, warehouseId, processId, phoiItems = []
 }) => {
+    const type = await warehouseType(executor, warehouseId);
+    if (type === 'VT') return createVtReceipt(executor, { phieuId, userId, soPhieu, quantity, warehouseId, processId, phoiItems });
     const context = await loadReceiptContext(executor, phieuId, userId, quantity, warehouseId, processId);
     if (!context) throw Object.assign(new Error('Không đủ dữ liệu tạo phiếu nhập BTP lỗi'), { number: 52410 });
     const receiptNumber = await allocateReceiptNumber(executor);
@@ -231,49 +234,49 @@ const createDoiTraDefectReceipts = async (executor, { phieuId, userId, soPhieu, 
     return { receipts: await getActiveDefectReceipts(executor, phieuId), idempotent: false };
 };
 
-const cancelDraftDefectReceipt = async (executor, { phieuId, userId, reason }) => {
+const cancelDraftDefectReceiptBtp = async (executor, { phieuId, userId, reason }) => {
     const result = await requestFor(executor)
         .input('PhieuId', sql.Int, phieuId)
         .input('UserId', sql.Int, userId)
         .input('Reason', sql.NVarChar(1000), reason || 'TBP KCS trả lại')
         .query(`
             IF NOT EXISTS(SELECT 1 FROM dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP
-                WHERE PhieuId=@PhieuId AND TrangThai=N'ACTIVE') RETURN;
+                WHERE ReceiptType='BTP' AND PhieuId=@PhieuId AND TrangThai=N'ACTIVE') RETURN;
             IF EXISTS(SELECT 1
                 FROM dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP linkRow WITH(UPDLOCK,HOLDLOCK)
                 JOIN TAG_QTKD.dbo.PhieuNhapBTP receipt WITH(UPDLOCK,HOLDLOCK)
                   ON receipt.ID_PhieuNhapBTP=linkRow.SourcePhieuNhapBtpId
-                WHERE linkRow.PhieuId=@PhieuId AND linkRow.TrangThai=N'ACTIVE'
+                WHERE linkRow.ReceiptType='BTP' AND linkRow.PhieuId=@PhieuId AND linkRow.TrangThai=N'ACTIVE'
                   AND (receipt.TrangThai<>0 OR receipt.TonTai<>1))
                 THROW 52420,N'Phiếu nhập BTP lỗi đã được xử lý trên ERP. Cần thu hồi nghiệp vụ ERP trước khi trả lại KCS.',1;
             UPDATE receipt SET TonTai=0,Ngay_SuaCuoi=GETDATE()
             FROM TAG_QTKD.dbo.PhieuNhapBTP receipt
             JOIN dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP linkRow
               ON linkRow.SourcePhieuNhapBtpId=receipt.ID_PhieuNhapBTP
-            WHERE linkRow.PhieuId=@PhieuId AND linkRow.TrangThai=N'ACTIVE'
+            WHERE linkRow.ReceiptType='BTP' AND linkRow.PhieuId=@PhieuId AND linkRow.TrangThai=N'ACTIVE'
               AND receipt.TrangThai=0 AND receipt.TonTai=1;
             UPDATE dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP
             SET TrangThai=N'CANCELLED',CancelledBy=@UserId,CancelledAt=SYSDATETIME(),CancelReason=@Reason
-            WHERE PhieuId=@PhieuId AND TrangThai=N'ACTIVE';
+            WHERE ReceiptType='BTP' AND PhieuId=@PhieuId AND TrangThai=N'ACTIVE';
             UPDATE dbo.DOI_TRA_PHOI_LOI SET SoLuongBtpLoi=NULL WHERE Id=@PhieuId;
         `);
     return result;
 };
 
-const cancelDefectReceiptByWarehouse = async (executor, { phieuId, userId, reason }) => {
+const cancelDefectReceiptByWarehouseBtp = async (executor, { phieuId, userId, reason }) => {
     const result = await requestFor(executor)
         .input('PhieuId', sql.Int, phieuId)
         .input('UserId', sql.Int, userId)
         .input('Reason', sql.NVarChar(1000), reason)
         .query(`
             IF NOT EXISTS(SELECT 1 FROM dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP
-                WHERE PhieuId=@PhieuId AND TrangThai=N'ACTIVE')
+                WHERE ReceiptType='BTP' AND PhieuId=@PhieuId AND TrangThai=N'ACTIVE')
                 THROW 52434,N'Không tìm thấy phiếu nhập BTP lỗi đang hiệu lực để hủy.',1;
             IF EXISTS(SELECT 1
                 FROM dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP linkRow WITH(UPDLOCK,HOLDLOCK)
                 JOIN TAG_QTKD.dbo.PhieuNhapBTP receipt WITH(UPDLOCK,HOLDLOCK)
                   ON receipt.ID_PhieuNhapBTP=linkRow.SourcePhieuNhapBtpId
-                WHERE linkRow.PhieuId=@PhieuId AND linkRow.TrangThai=N'ACTIVE'
+                WHERE linkRow.ReceiptType='BTP' AND linkRow.PhieuId=@PhieuId AND linkRow.TrangThai=N'ACTIVE'
                   AND (receipt.TrangThai=5 OR receipt.TonTai<>1))
                 THROW 52435,N'Phiếu nhập BTP lỗi đã ghi thẻ kho hoặc không còn hiệu lực nên không thể hủy.',1;
 
@@ -281,33 +284,33 @@ const cancelDefectReceiptByWarehouse = async (executor, { phieuId, userId, reaso
             FROM TAG_QTKD.dbo.PhieuNhapBTP receipt
             JOIN dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP linkRow
               ON linkRow.SourcePhieuNhapBtpId=receipt.ID_PhieuNhapBTP
-            WHERE linkRow.PhieuId=@PhieuId AND linkRow.TrangThai=N'ACTIVE'
+            WHERE linkRow.ReceiptType='BTP' AND linkRow.PhieuId=@PhieuId AND linkRow.TrangThai=N'ACTIVE'
               AND receipt.TrangThai<>5 AND receipt.TonTai=1;
             UPDATE dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP
             SET TrangThai=N'CANCELLED',CancelledBy=@UserId,CancelledAt=SYSDATETIME(),CancelReason=@Reason
-            WHERE PhieuId=@PhieuId AND TrangThai=N'ACTIVE';
+            WHERE ReceiptType='BTP' AND PhieuId=@PhieuId AND TrangThai=N'ACTIVE';
             UPDATE dbo.DOI_TRA_PHOI_LOI SET SoLuongBtpLoi=NULL WHERE Id=@PhieuId;
         `);
     return result;
 };
 
-const confirmDefectReceiptByWarehouse = async (executor, { phieuId, userId }) => {
+const confirmDefectReceiptByWarehouseBtp = async (executor, { phieuId, userId }) => {
     const result = await requestFor(executor)
         .input('PhieuId', sql.Int, phieuId)
         .input('UserId', sql.Int, userId)
         .query(`
             IF NOT EXISTS(SELECT 1 FROM dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP
-                WHERE PhieuId=@PhieuId AND TrangThai=N'ACTIVE')
+                WHERE ReceiptType='BTP' AND PhieuId=@PhieuId AND TrangThai=N'ACTIVE')
                 THROW 52421,N'Không tìm thấy phiếu nhập BTP lỗi đang hiệu lực để Kho xác nhận.',1;
             IF EXISTS(SELECT 1 FROM dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP linkRow WITH(UPDLOCK,HOLDLOCK)
                 JOIN TAG_QTKD.dbo.PhieuNhapBTP receipt WITH(UPDLOCK,HOLDLOCK)
                   ON receipt.ID_PhieuNhapBTP=linkRow.SourcePhieuNhapBtpId
-                WHERE linkRow.PhieuId=@PhieuId AND linkRow.TrangThai=N'ACTIVE' AND receipt.TonTai<>1)
+                WHERE linkRow.ReceiptType='BTP' AND linkRow.PhieuId=@PhieuId AND linkRow.TrangThai=N'ACTIVE' AND receipt.TonTai<>1)
                 THROW 52422,N'Phiếu nhập BTP lỗi đã bị hủy trên ERP.',1;
             IF EXISTS(SELECT 1 FROM dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP linkRow
                 JOIN TAG_QTKD.dbo.PhieuNhapBTP receipt
                   ON receipt.ID_PhieuNhapBTP=linkRow.SourcePhieuNhapBtpId
-                WHERE linkRow.PhieuId=@PhieuId AND linkRow.TrangThai=N'ACTIVE'
+                WHERE linkRow.ReceiptType='BTP' AND linkRow.PhieuId=@PhieuId AND linkRow.TrangThai=N'ACTIVE'
                   AND receipt.TrangThai NOT IN(0,4,5))
                 THROW 52423,N'Phiếu nhập BTP lỗi đã chuyển sang trạng thái ERP không thể xác nhận nhập.',1;
 
@@ -331,13 +334,13 @@ const confirmDefectReceiptByWarehouse = async (executor, { phieuId, userId }) =>
             FROM TAG_QTKD.dbo.PhieuNhapBTP receipt
             JOIN dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP linkRow
               ON linkRow.SourcePhieuNhapBtpId=receipt.ID_PhieuNhapBTP
-            WHERE linkRow.PhieuId=@PhieuId AND linkRow.TrangThai=N'ACTIVE'
+            WHERE linkRow.ReceiptType='BTP' AND linkRow.PhieuId=@PhieuId AND linkRow.TrangThai=N'ACTIVE'
               AND receipt.TrangThai=0 AND receipt.TonTai=1;
 
             UPDATE dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP
             SET WarehouseConfirmedBy=COALESCE(WarehouseConfirmedBy,@UserId),
                 WarehouseConfirmedAt=COALESCE(WarehouseConfirmedAt,SYSDATETIME())
-            WHERE PhieuId=@PhieuId AND TrangThai=N'ACTIVE';
+            WHERE ReceiptType='BTP' AND PhieuId=@PhieuId AND TrangThai=N'ACTIVE';
 
             SELECT linkRow.Id,linkRow.SourcePhieuNhapBtpId,linkRow.SoPhieuNhapBtp,
                 linkRow.WarehouseConfirmedBy,linkRow.WarehouseConfirmedAt,
@@ -346,23 +349,23 @@ const confirmDefectReceiptByWarehouse = async (executor, { phieuId, userId }) =>
             FROM dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP linkRow
             JOIN TAG_QTKD.dbo.PhieuNhapBTP receipt
               ON receipt.ID_PhieuNhapBTP=linkRow.SourcePhieuNhapBtpId
-            WHERE linkRow.PhieuId=@PhieuId AND linkRow.TrangThai=N'ACTIVE';
+            WHERE linkRow.ReceiptType='BTP' AND linkRow.PhieuId=@PhieuId AND linkRow.TrangThai=N'ACTIVE';
         `);
     return result.recordset || [];
 };
 
-const recordDefectReceiptStockCard = async (executor, { phieuId, userId }) => {
+const recordDefectReceiptStockCardBtp = async (executor, { phieuId, userId }) => {
     const result = await requestFor(executor)
         .input('PhieuId', sql.Int, phieuId)
         .input('UserId', sql.Int, userId)
         .query(`
             IF NOT EXISTS(SELECT 1 FROM dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP
-                WHERE PhieuId=@PhieuId AND TrangThai=N'ACTIVE')
+                WHERE ReceiptType='BTP' AND PhieuId=@PhieuId AND TrangThai=N'ACTIVE')
                 THROW 52431,N'Không tìm thấy phiếu nhập BTP lỗi đang hiệu lực để ghi thẻ kho.',1;
             IF EXISTS(SELECT 1 FROM dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP linkRow WITH(UPDLOCK,HOLDLOCK)
                 JOIN TAG_QTKD.dbo.PhieuNhapBTP receipt WITH(UPDLOCK,HOLDLOCK)
                   ON receipt.ID_PhieuNhapBTP=linkRow.SourcePhieuNhapBtpId
-                WHERE linkRow.PhieuId=@PhieuId AND linkRow.TrangThai=N'ACTIVE'
+                WHERE linkRow.ReceiptType='BTP' AND linkRow.PhieuId=@PhieuId AND linkRow.TrangThai=N'ACTIVE'
                   AND (receipt.TonTai<>1 OR receipt.TrangThai NOT IN(4,5)))
                 THROW 52432,N'Tất cả phiếu nhập BTP lỗi phải được Kho xác nhận ở trạng thái 4 trước khi ghi thẻ kho.',1;
 
@@ -386,13 +389,13 @@ const recordDefectReceiptStockCard = async (executor, { phieuId, userId }) => {
             FROM TAG_QTKD.dbo.PhieuNhapBTP receipt
             JOIN dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP linkRow
               ON linkRow.SourcePhieuNhapBtpId=receipt.ID_PhieuNhapBTP
-            WHERE linkRow.PhieuId=@PhieuId AND linkRow.TrangThai=N'ACTIVE'
+            WHERE linkRow.ReceiptType='BTP' AND linkRow.PhieuId=@PhieuId AND linkRow.TrangThai=N'ACTIVE'
               AND receipt.TrangThai=4 AND receipt.TonTai=1;
 
             UPDATE dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP
             SET StockCardRecordedBy=COALESCE(StockCardRecordedBy,@UserId),
                 StockCardRecordedAt=COALESCE(StockCardRecordedAt,SYSDATETIME())
-            WHERE PhieuId=@PhieuId AND TrangThai=N'ACTIVE';
+            WHERE ReceiptType='BTP' AND PhieuId=@PhieuId AND TrangThai=N'ACTIVE';
 
             SELECT linkRow.Id,linkRow.SourcePhieuNhapBtpId,linkRow.SoPhieuNhapBtp,
                 linkRow.StockCardRecordedBy,linkRow.StockCardRecordedAt,
@@ -401,7 +404,7 @@ const recordDefectReceiptStockCard = async (executor, { phieuId, userId }) => {
             FROM dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP linkRow
             JOIN TAG_QTKD.dbo.PhieuNhapBTP receipt
               ON receipt.ID_PhieuNhapBTP=linkRow.SourcePhieuNhapBtpId
-            WHERE linkRow.PhieuId=@PhieuId AND linkRow.TrangThai=N'ACTIVE';
+            WHERE linkRow.ReceiptType='BTP' AND linkRow.PhieuId=@PhieuId AND linkRow.TrangThai=N'ACTIVE';
         `);
     return result.recordset || [];
 };
@@ -412,6 +415,9 @@ const updateDraftDefectReceiptProcess = async (executor, { phieuId, userId, proc
         .input('UserId', sql.Int, userId)
         .input('ProcessId', sql.TinyInt, processId)
         .query(`
+            IF (SELECT COUNT(*) FROM dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP WHERE PhieuId=@PhieuId AND TrangThai=N'ACTIVE')<>1
+              OR EXISTS(SELECT 1 FROM dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP WHERE PhieuId=@PhieuId AND TrangThai=N'ACTIVE' AND ReceiptType<>'BTP')
+                THROW 52425,N'Chỉ được đổi loại BTP cho một phiếu nhập BTP.',1;
             DECLARE @ReceiptId INT,@ErpStatus TINYINT,@Exists BIT,@OldProcessId TINYINT,
                 @FromStatus NVARCHAR(80),@ErpAccountId SMALLINT;
 
@@ -473,6 +479,20 @@ const updateDraftDefectReceiptProcess = async (executor, { phieuId, userId, proc
         `);
     return getActiveDefectReceipt(executor, phieuId);
 };
+
+
+const receiptAction = (btpAction, vtAction) => async (executor, args) => {
+    const links = await getActiveDefectReceipts(executor, args.phieuId);
+    if (!links.length && vtAction === 'RETURN') return [];
+    if (!links.length) throw Object.assign(new Error('Không có phiếu nhập đang hiệu lực.'), { number: 52421 });
+    if (links.some((item) => item.ReceiptType === 'BTP')) await btpAction(executor, args);
+    if (links.some((item) => item.ReceiptType === 'VT')) await actOnVtReceipts(executor, args, vtAction);
+    return getActiveDefectReceipts(executor, args.phieuId);
+};
+const cancelDraftDefectReceipt = receiptAction(cancelDraftDefectReceiptBtp, 'RETURN');
+const cancelDefectReceiptByWarehouse = receiptAction(cancelDefectReceiptByWarehouseBtp, 'CANCEL');
+const confirmDefectReceiptByWarehouse = receiptAction(confirmDefectReceiptByWarehouseBtp, 'CONFIRM');
+const recordDefectReceiptStockCard = receiptAction(recordDefectReceiptStockCardBtp, 'STOCK');
 
 module.exports = {
     RECEIPT_VALIDATION_ERROR_MIN,

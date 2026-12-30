@@ -26,6 +26,14 @@ const encode = (value) => Buffer.isBuffer(value) ? value.toString('base64')
             ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, encode(item)])) : value;
 const editableStatuses = ['CHO_THIET_LAP_KPH', 'CHO_Y_KIEN_KPH', 'CHO_XAC_NHAN_CUOI_KPH'];
 
+// A new KCS submission or return supersedes a previous VT-only completion.
+const warehouseReceiptSkipped = (ticket) => `COALESCE((
+    SELECT TOP(1) history.ActionCode FROM dbo.DOI_TRA_PHOI_LOI_HISTORY history
+    WHERE history.PhieuId=${ticket}.Id
+      AND history.ActionCode IN(N'KCS_VT_NO_RECEIPT',N'KCS_SUBMIT',N'KCS_RESUBMIT',N'TBP_RETURN',N'KCS_RECREATE_RECEIPT')
+    ORDER BY history.Id DESC
+),N'')=N'KCS_VT_NO_RECEIPT'`;
+
 async function loadRecord(executor, phieuId, lock = false) {
     const result = await new sql.Request(executor).input('Id', sql.Int, phieuId).query(`
         DECLARE @KphPhieuId INT;
@@ -38,12 +46,15 @@ async function loadRecord(executor, phieuId, lock = false) {
                 WHERE groupPlan.NhomPhieuId=p.NhomPhieuId AND groupPlan.TrangThai<>N'DA_HUY') AS GroupPlanCount,
             (SELECT COUNT(*) FROM dbo.DOI_TRA_PHOI_LOI groupPlan
                 WHERE groupPlan.NhomPhieuId=p.NhomPhieuId AND groupPlan.TrangThai<>N'DA_HUY'
+                  AND NOT (${warehouseReceiptSkipped('groupPlan')})
                   AND NOT EXISTS(SELECT 1 FROM dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP receipt
                     WHERE receipt.PhieuId=groupPlan.Id AND receipt.TrangThai=N'ACTIVE')) AS PendingKcsCount,
-            CAST(CASE WHEN EXISTS(
+            CAST(CASE WHEN (${warehouseReceiptSkipped('p')}) OR EXISTS(
                 SELECT 1 FROM dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP receiptLink
+                JOIN dbo.v_DTPL_ERP_Receipt erpReceipt ON erpReceipt.ReceiptType=receiptLink.ReceiptType
+                  AND erpReceipt.ID_PhieuNhapBTP=COALESCE(receiptLink.SourcePhieuNhapBtpId,receiptLink.SourcePhieuNhapVtId)
                 WHERE receiptLink.PhieuId=p.Id AND receiptLink.TrangThai=N'ACTIVE'
-                  AND receiptLink.WarehouseConfirmedAt IS NOT NULL
+                  AND erpReceipt.TonTai=1 AND erpReceipt.TrangThai IN(4,5)
             ) THEN 1 ELSE 0 END AS bit) AS HasWarehouseConfirmed,
             COALESCE(p.BoPhanKcsId,creator.BoPhanId) CreatorDepartmentId,
             COALESCE(NULLIF(confirmer.FullName,N''),confirmer.Username) CreatorConfirmedByName
@@ -107,9 +118,13 @@ async function completeGroupKph(executor, record) {
             TrangThai=CASE
                 WHEN planRow.RequiresB7=1 AND ISNULL(sibling.DinhMucTrangThai,N'CHUA_NHAP')<>N'DA_XAC_NHAN'
                     THEN N'KPH_HOAN_TAT_CHO_B7'
-                WHEN NOT EXISTS(SELECT 1 FROM dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP receipt
+                WHEN (${warehouseReceiptSkipped('sibling')}) THEN N'HOAN_TAT'
+                WHEN NOT EXISTS(SELECT 1 FROM dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP receipt WHERE receipt.PhieuId=sibling.Id AND receipt.TrangThai=N'ACTIVE')
+                  OR EXISTS(SELECT 1 FROM dbo.DOI_TRA_PHOI_LOI_PHIEU_NHAP_BTP receipt
+                    LEFT JOIN dbo.v_DTPL_ERP_Receipt erp ON erp.ReceiptType=receipt.ReceiptType
+                     AND erp.ID_PhieuNhapBTP=COALESCE(receipt.SourcePhieuNhapBtpId,receipt.SourcePhieuNhapVtId)
                     WHERE receipt.PhieuId=sibling.Id AND receipt.TrangThai=N'ACTIVE'
-                      AND receipt.WarehouseConfirmedAt IS NOT NULL)
+                      AND (ISNULL(erp.TonTai,0)<>1 OR ISNULL(erp.TrangThai,0) NOT IN(4,5)))
                     THEN N'KPH_HOAN_TAT_CHO_KHO'
                 ELSE N'HOAN_TAT' END,
             CurrentStepId=NULL,UpdatedAt=SYSDATETIME()

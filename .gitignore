@@ -37,3 +37,9 @@ server/test/*
 !server/test/doiTraPackagingWorkflow.test.js
 !server/test/doiTraMultiPlan.test.js
 scripts
+
+!server/sql/migrations/20261230_doi_tra_receipt_warehouse_type.sql
+!server/scripts/
+server/scripts/*
+!server/scripts/check-doi-tra-vt-receipt.js
+!server/scripts/repair-dtp-261230-004-vt.js
