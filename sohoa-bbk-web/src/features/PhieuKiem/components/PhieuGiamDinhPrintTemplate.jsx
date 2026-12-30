@@ -38,7 +38,7 @@ export const PhieuGiamDinhPrintTemplate = React.forwardRef(({
     const nhaCungCap = firstPrintValue(customData.NhaCungCap, phieu.NhaCungCap);
     const matHang = firstPrintValue(customData.MatHang, phieu.TenSanPham);
     const keHoachDonHang = firstPrintValue(customData.KeHoachDonHang, phieu.DoiTuong);
-    const maSoTruyNguyen = firstPrintValue(customData.MaSoTruyNguyen, phieu.Lot);
+    const maSoTruyNguyen = String(customData.MaSoTruyNguyen ?? phieu.Lot ?? '').trim();
     const soLuong = firstPrintValue(customData.SoLuong, phieu.SoLuong);
     const [loaiKiemTra, setLoaiKiemTra] = useState(customData.LoaiKiemTra || phieu.LoaiKiemTra || '');
     if (!phieu) return null;

@@ -134,6 +134,8 @@ export default function PhieuKiemDetail() {
     const [editingItem, setEditingItem] = useState(null);
     const [measurementOpen, setMeasurementOpen] = useState(false);
     const [lotDraft, setLotDraft] = useState("");
+    const [traceabilityDraft, setTraceabilityDraft] = useState(null);
+    const [savingTraceability, setSavingTraceability] = useState(false);
     const [orderDraft, setOrderDraft] = useState("");
     const [versionDraft, setVersionDraft] = useState("");
     const [standardReferenceDraft, setStandardReferenceDraft] = useState("");
@@ -156,6 +158,20 @@ export default function PhieuKiemDetail() {
     ).trim().toUpperCase();
     const isDekPrint = Number(phieu?.LoaiKiemId) === 5
         && String(phieu?.KhachHang || dynamicCustomer).trim().toUpperCase() === 'DEK';
+    const isIncomingInspection = Number(phieu?.LoaiKiemId) === 1;
+    const traceabilityCode = String(
+        dynamicFields.find((field) => field?.FieldName === "MaSoTruyNguyen")?.FieldValue
+        ?? phieu?.Lot ?? ""
+    ).trim();
+    const traceabilityValue = traceabilityDraft ?? traceabilityCode;
+
+    const updateSavedTraceability = (value) => {
+        setDynamicFields((current) => [
+            ...current.filter((field) => field?.FieldName !== "MaSoTruyNguyen"),
+            { FieldName: "MaSoTruyNguyen", FieldValue: value }
+        ]);
+        setTraceabilityDraft(null);
+    };
 
     const openPrintPreview = () => {
         if (isDekPrint) setPrintTab("official");
@@ -176,12 +192,18 @@ export default function PhieuKiemDetail() {
                     fieldsData[input.name] = input.value;
                 }
             });
+            if (typeof fieldsData.MaSoTruyNguyen === "string") {
+                fieldsData.MaSoTruyNguyen = fieldsData.MaSoTruyNguyen.trim();
+            }
 
             // 2. Gọi API lưu dữ liệu qua axiosClient
             await saveCustomFields({
                 phieuKiemId: phieu.Id,
                 fields: fieldsData
             });
+            if (typeof fieldsData.MaSoTruyNguyen === "string" && fieldsData.MaSoTruyNguyen !== traceabilityCode) {
+                updateSavedTraceability(fieldsData.MaSoTruyNguyen);
+            }
 
             // 3. API chạy thành công thì mới mở popup In của trình duyệt
             if (isDekPrint && printTab === "official") triggerDekOfficialPrint();
@@ -195,8 +217,30 @@ export default function PhieuKiemDetail() {
     };
 
     useEffect(() => {
+        setTraceabilityDraft(null);
         loadData();
     }, [id]);
+
+    const handleSaveTraceability = async (event) => {
+        event.preventDefault();
+        const value = traceabilityValue.trim();
+        if (savingTraceability || value === traceabilityCode) return;
+
+        setSavingTraceability(true);
+        setActionNotice(null);
+        try {
+            await saveCustomFields({ phieuKiemId: phieu.Id, fields: { MaSoTruyNguyen: value } });
+            updateSavedTraceability(value);
+            setActionNotice({ type: "success", message: "Đã lưu mã số truy nguyên/PO vật tư." });
+        } catch (error) {
+            setActionNotice({
+                type: "error",
+                message: error.response?.data?.message || "Không lưu được mã số truy nguyên/PO vật tư."
+            });
+        } finally {
+            setSavingTraceability(false);
+        }
+    };
 
     const loadData = async ({ background = false } = {}) => {
         try {
@@ -737,7 +781,7 @@ export default function PhieuKiemDetail() {
                                         Xem biên bản KPH
                                     </Button>
                                 )}
-                                <Button variant="outlined" startIcon={<PrintIcon />} onClick={openPrintPreview}>
+                                <Button variant="outlined" startIcon={<PrintIcon />} onClick={openPrintPreview} disabled={savingTraceability}>
                                     In phiếu kiểm
                                 </Button>
                                 {thongSoList.length > 0 && (
@@ -835,8 +879,38 @@ export default function PhieuKiemDetail() {
                             )}
 
                             <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-                                <Typography variant="subtitle2">LOT</Typography>
-                                <Typography fontWeight={600}>{phieu?.Lot}</Typography>
+                                {isIncomingInspection ? (
+                                    <Box component="form" onSubmit={handleSaveTraceability}>
+                                        <Typography component="label" htmlFor="incoming-traceability" variant="subtitle2">
+                                            Mã số truy nguyên/PO vật tư
+                                        </Typography>
+                                        <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 0.5 }}>
+                                            <TextField
+                                                id="incoming-traceability"
+                                                size="small"
+                                                fullWidth
+                                                value={traceabilityValue}
+                                                placeholder="Chưa nhập"
+                                                disabled={savingTraceability}
+                                                onChange={(event) => setTraceabilityDraft(event.target.value)}
+                                            />
+                                            <Button
+                                                type="submit"
+                                                size="small"
+                                                variant="outlined"
+                                                disabled={savingTraceability || traceabilityValue.trim() === traceabilityCode}
+                                                sx={{ flexShrink: 0 }}
+                                            >
+                                                {savingTraceability ? "Đang lưu…" : "Lưu"}
+                                            </Button>
+                                        </Stack>
+                                    </Box>
+                                ) : (
+                                    <>
+                                        <Typography variant="subtitle2">LOT</Typography>
+                                        <Typography fontWeight={600}>{phieu?.Lot}</Typography>
+                                    </>
+                                )}
                             </Grid>
 
                             <Grid size={{ xs: 12, sm: 6, md: 3 }}>
@@ -893,7 +967,7 @@ export default function PhieuKiemDetail() {
                                 <Typography variant="subtitle2">Mức độ kiểm tra</Typography>
                                 <Typography fontWeight={600} color="secondary">{phieu?.MucDoKiemTra || "Chưa xác định"}</Typography>
                             </Grid>
-                            {Number(phieu?.LoaiKiemId) === 1 && (
+                            {isIncomingInspection && (
                                 <Grid size={{ xs: 12 }}>
                                     <FormControl
                                         component="fieldset"
@@ -1555,7 +1629,7 @@ export default function PhieuKiemDetail() {
                             </>
                         ) : (
                         <Box sx={{ display: 'flex', justifyContent: 'center' }}>
-                            {phieu.LoaiKiemId === 1 ? (
+                            {isIncomingInspection ? (
                                 <PhieuGiamDinhPrintTemplate
                                     ref={componentRef}
                                     phieu={phieu}

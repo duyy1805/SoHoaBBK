@@ -196,6 +196,8 @@ export default function DefectPickerDialog({
                         <Stack spacing={1.5}>
                             {filteredDefects.map((defect) => {
                                 const images = defectImages(defect);
+                                const productName = String(defect.TenSanPham ?? "").trim();
+                                const category = String(defect.ChungLoai ?? "").trim();
                                 return (
                                 <Card key={defect.Id} variant="outlined" sx={{ overflow: "hidden" }}>
                                     <CardActionArea onClick={() => handleSelect(defect)}>
@@ -216,17 +218,20 @@ export default function DefectPickerDialog({
                                                     <Typography fontWeight={800} sx={{ mt: 0.75 }}>
                                                         {defect.TenLoi || "---"}
                                                     </Typography>
+                                                    {(productName || category) && (
+                                                        <Typography variant="body2" color="primary.dark" fontWeight={600} sx={{ mt: 0.5, overflowWrap: "anywhere" }}>
+                                                            {[
+                                                                productName && `Sản phẩm: ${productName}`,
+                                                                category && `Chủng loại: ${category}`
+                                                            ].filter(Boolean).join(" · ")}
+                                                        </Typography>
+                                                    )}
                                                 </Box>
                                                 <AddCircleOutlineIcon color="primary" />
                                             </Stack>
                                             {defect.MoTa && (
                                                 <Typography variant="body2" color="text.secondary" sx={{ mt: 1, whiteSpace: "pre-wrap" }}>
                                                     {defect.MoTa}
-                                                </Typography>
-                                            )}
-                                            {(defect.TenSanPham || defect.ChungLoai) && (
-                                                <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.75 }}>
-                                                    {[defect.TenSanPham, defect.ChungLoai].filter(Boolean).join(" - ")}
                                                 </Typography>
                                             )}
                                         </CardContent>

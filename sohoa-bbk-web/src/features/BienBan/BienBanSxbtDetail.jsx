@@ -62,6 +62,7 @@ import BienBanAttachments from "./components/BienBanAttachments";
 import PrintableBienBanAttachments from "./components/PrintableBienBanAttachments";
 import DefectCatalogDetailDialog, {
     DefectDetailTrigger,
+    DefectProductName,
     DefectTreatmentSuggestion
 } from "./components/DefectCatalogDetailDialog";
 
@@ -670,6 +671,7 @@ export default function BienBanSxbtDetail() {
                                                                     <DefectDetailTrigger defect={item} onOpen={setSelectedDefectDetail}>
                                                                         {item.TenLoi || "Xem chi tiết lỗi"}
                                                                     </DefectDetailTrigger>
+                                                                    <DefectProductName defect={item} />
                                                                 </TableCell>
                                                                 <TableCell>
                                                                     <Typography variant="body2">{item.MoTa || "---"}</Typography>

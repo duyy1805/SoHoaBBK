@@ -69,6 +69,17 @@ export function DefectDetailTrigger({ defect, onOpen, children, fullWidth = fals
     );
 }
 
+export function DefectProductName({ defect }) {
+    const productName = defect?.CatalogDetail?.TenSanPham?.trim() || defect?.TenSanPham?.trim();
+    if (!productName) return null;
+
+    return (
+        <Typography variant="body2" color="primary.dark" fontWeight={600} sx={{ mt: 0.25, overflowWrap: "anywhere" }}>
+            Sản phẩm: {productName}
+        </Typography>
+    );
+}
+
 export function DefectTreatmentSuggestion({ defect, compact = false }) {
     const suggestion = defect?.CatalogDetail?.PhuongAnXuLy;
     if (!suggestion) return null;

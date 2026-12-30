@@ -101,6 +101,7 @@ import ResponsiveDataList from "./components/ResponsiveDataList";
 import DefectImageGalleryDialog from "./components/DefectImageGalleryDialog";
 import DefectCatalogDetailDialog, {
     DefectDetailTrigger,
+    DefectProductName,
     DefectTreatmentSuggestion
 } from "./components/DefectCatalogDetailDialog";
 import BienBanAttachments from "./components/BienBanAttachments";
@@ -1219,6 +1220,7 @@ export default function BienBanDetail({ standalone = false }) {
             <DefectDetailTrigger defect={defect} onOpen={setSelectedDefectDetail}>
                 {[defect.MaLoi, defect.TenLoi || defect.TenLoiTuNhap].filter(Boolean).join(" – ") || `Dòng lỗi ${index + 1}`}
             </DefectDetailTrigger>
+            <DefectProductName defect={defect} />
             {defect.MoTa && <Typography variant="caption" display="block" color="text.secondary" sx={{ mt: 0.5 }}>{defect.MoTa}</Typography>}
             <DefectTreatmentSuggestion defect={defect} compact />
             {Array.isArray(defect.ImageUrls) && defect.ImageUrls.length > 0 && (
@@ -1728,6 +1730,7 @@ export default function BienBanDetail({ standalone = false }) {
                                                                         <DefectDetailTrigger defect={d} onOpen={setSelectedDefectDetail}>
                                                                             {[d.MaLoi, title].filter(Boolean).join(" – ")}
                                                                         </DefectDetailTrigger>
+                                                                        <DefectProductName defect={d} />
                                                                         {d.MoTa && (
                                                                             <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.5, whiteSpace: "pre-wrap" }}>
                                                                                 {d.MoTa}
@@ -1796,6 +1799,7 @@ export default function BienBanDetail({ standalone = false }) {
                                                                         </Stack>
                                                                     </Grid>
                                                                 </Grid>
+                                                                <DefectProductName defect={d} />
                                                                 <Typography variant="caption" color="text.secondary" sx={{ px: 0.5, whiteSpace: "pre-wrap" }}>
                                                                     {selectedOption?.MoTa || "Chưa chọn lỗi từ ngân hàng lỗi"}
                                                                 </Typography>
